@@ -4,6 +4,7 @@ import {
   ClipboardList,
   Coins,
   Droplets,
+  FileSignature,
   KeyRound,
   LayoutDashboard,
   UsersRound,
@@ -12,6 +13,8 @@ import {
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
+  Target,
+  Wallet,
   X,
 } from "lucide-react";
 import logo from "./assets/logo.webp";
@@ -22,6 +25,7 @@ import { buildDefaultPricing } from "./data/pricing";
 import * as db from "./lib/db";
 import { accessFor, isSalesWorker, ROLE_LABELS } from "./lib/access";
 import { laterPaid } from "./lib/totals";
+import { workedOn } from "./lib/credits";
 
 // Each page is a separate download, fetched the first time it is needed and
 // prefetched once the login's role is known. A worker's phone never
@@ -34,6 +38,9 @@ const loadPage = {
   workers: () => import("./components/WorkerManagement"),
   logins: () => import("./components/LoginsManagement"),
   services: () => import("./components/ServicesManagement"),
+  requests: () => import("./components/Requests"),
+  payslips: () => import("./components/Payslips"),
+  quota: () => import("./components/QuotaSettings"),
 };
 
 const WorkerForm = lazy(loadPage.form);
@@ -43,6 +50,9 @@ const CommissionReport = lazy(loadPage.commissions);
 const WorkerManagement = lazy(loadPage.workers);
 const LoginsManagement = lazy(loadPage.logins);
 const ServicesManagement = lazy(loadPage.services);
+const Requests = lazy(loadPage.requests);
+const Payslips = lazy(loadPage.payslips);
+const QuotaSettings = lazy(loadPage.quota);
 
 /*
  * A page's code can fail to download: a dropped connection, or a deploy that
@@ -128,6 +138,11 @@ const NAV = [
   { page: "workers", label: "Employees", short: "Employees", icon: UsersRound },
   { page: "logins", label: "Logins", short: "Logins", icon: KeyRound },
   { page: "services", label: "Services", short: "Services", icon: Droplets },
+  // Phase 2. Spare for admins and secretaries, whose bars are full; a
+  // worker's bar has room for them.
+  { page: "requests", label: "Vale / Cash Advance", short: "Vale / CA", icon: FileSignature, spare: true },
+  { page: "payslips", label: "Payslips", short: "Payslip", icon: Wallet, spare: true },
+  { page: "quota", label: "Quota", short: "Quota", icon: Target, spare: true },
   { page: "login", label: "Login", short: "Login", icon: LogIn },
 ];
 
@@ -139,6 +154,9 @@ const PAGE_TITLES = {
   workers: "Employees and Commission",
   logins: "Staff Logins",
   services: "Services and Pricing",
+  requests: "Vale and Cash Advance Forms",
+  payslips: "Weekly Payslips",
+  quota: "Daily Quota and Bonus",
   login: "Staff Login",
 };
 
@@ -155,10 +173,15 @@ export default function App() {
   const [authChecked, setAuthChecked] = useState(false);
   const [orders, setOrders] = useState([]);
   const [workers, setWorkers] = useState([]);
+  // Every active worker, for choosing who helped on a car. A worker login's
+  // own list holds only the workers on that login.
+  const [helpers, setHelpers] = useState([]);
   const [commissionSettings, setCommissionSettings] = useState(
     defaultCommissionSettings
   );
   const [pricing, setPricing] = useState(EMPTY_PRICING);
+  // The daily car quota and bonus rules (supabase/26), newest first.
+  const [quotaSettings, setQuotaSettings] = useState([]);
 
   // Who is signed in and what they may open, tagged with the session it was
   // loaded for, so a fresh login never runs on the previous visitor's access.
@@ -227,6 +250,8 @@ export default function App() {
           nextPricing,
           nextOrders,
           nextArchived,
+          nextHelpers,
+          nextQuota,
         ] = await Promise.all([
             can.loadWorkers === "mine"
               ? db.fetchMyEmployees()
@@ -241,12 +266,16 @@ export default function App() {
             // Archived sales are out of every total; they are only loaded so
             // the Archived view can show them and put one back.
             can.loadOrders ? db.fetchArchivedOrders() : [],
+            can.loadWorkers === "mine" ? db.fetchActiveWorkers() : null,
+            can.loadQuota ? db.fetchQuotaSettings() : [],
           ]);
 
         setAccessState({ key: sessionKey, access: nextAccess });
         setOrders(nextOrders);
         setArchivedOrders(nextArchived);
         setWorkers(nextWorkers);
+        setHelpers(nextHelpers || []);
+        setQuotaSettings(nextQuota);
         setCommissionSettings(nextCommission);
         setPricing(nextPricing);
         storedCommission.current = nextCommission;
@@ -281,6 +310,12 @@ export default function App() {
   // Five buttons fit across a 375px phone; six cut their labels off.
   const barItems =
     navItems.length > 5 ? navItems.filter((item) => !item.spare) : navItems;
+
+  // Who can be credited on a car: an admin's or secretary's own employee
+  // list, or for a worker login every active worker (db.fetchActiveWorkers).
+  const activeWorkers = (can.loadWorkers === "mine" ? helpers : workers).filter(
+    (worker) => worker.status === "Active" && isSalesWorker(worker)
+  );
 
   useEffect(() => {
     if (!menuOpen) return undefined;
@@ -407,7 +442,19 @@ export default function App() {
 
     const saved = await db.createOrder({ ...order, addOnPrices });
 
-    setOrders((prev) => [saved, ...prev]);
+    // Screens that list sales show it as the database filed it: who it is
+    // under (supabase/30) and who earned what. A worker login cannot read
+    // sales, and lists none.
+    let shown = saved;
+    if (can.loadOrders) {
+      try {
+        shown = await db.fetchOrder(saved.dbId);
+      } catch (error) {
+        console.error("Could not read back the new sale", error);
+      }
+    }
+
+    setOrders((prev) => [shown, ...prev]);
 
     // Before roles, a signed-in user went on to the dashboard. A worker,
     // signed in or not, stays on the form for the next car.
@@ -506,7 +553,8 @@ export default function App() {
     // The sales are kept (21): the foreign key only clears worker_id, and
     // worker_name is plain text, so they stay in the records under the name of
     // whoever did the car. Say so plainly, with the figures.
-    const theirOrders = orders.filter((order) => order.workerId === workerId);
+    // Every sale they worked on, not only those filed under them (25).
+    const theirOrders = orders.filter((order) => workedOn(order, workerId));
     const takings = theirOrders.reduce(
       (sum, order) => sum + Number(order.total || 0),
       0
@@ -624,12 +672,17 @@ export default function App() {
 
         // The database cleared worker_id on their sales; mirror that here so
         // the Employees totals stop counting them without a reload.
+        // Their credits on sales they helped with are unlinked too (25).
         const unlink = (list) =>
-          list.map((order) =>
-            order.workerId === pendingDelete.id
-              ? { ...order, workerId: "" }
-              : order
-          );
+          list.map((order) => {
+            const credits = (order.credits || []).map((credit) =>
+              credit.workerId === pendingDelete.id ? { ...credit, workerId: "" } : credit
+            );
+
+            return order.workerId === pendingDelete.id
+              ? { ...order, workerId: "", credits }
+              : { ...order, credits };
+          });
 
         setOrders(unlink);
         setArchivedOrders(unlink);
@@ -676,6 +729,8 @@ export default function App() {
     setOrders([]);
     setArchivedOrders([]);
     setWorkers([]);
+    setHelpers([]);
+    setQuotaSettings([]);
     setDataState("idle");
     setImportOffer(false);
     // Forces the effect to re-run and reload the public half of the data.
@@ -951,11 +1006,7 @@ export default function App() {
                 // A secretary's list holds every employee; the form offers
                 // only workers. A worker login's list is workers already.
                 workers={workers.filter(isSalesWorker)}
-                chooseWorkerLabel={
-                  access?.role === "secretary"
-                    ? "Select the worker"
-                    : "Select your name"
-                }
+                helpers={activeWorkers}
                 commissionSettings={commissionSettings}
                 pricingData={pricing.categories}
                 addOns={pricing.addOns}
@@ -963,7 +1014,7 @@ export default function App() {
             )}
 
             {currentPage === "dashboard" && (
-              <AdminDashboard orders={orders} workers={workers} />
+              <AdminDashboard orders={orders} workers={workers} quotaSettings={quotaSettings} />
             )}
 
             {currentPage === "records" && (
@@ -975,6 +1026,7 @@ export default function App() {
                 onAddPayment={addOrderPayment}
                 onRemovePayment={removeOrderPayment}
                 onAddToSale={addToSale}
+                helpers={activeWorkers}
                 pricingData={pricing.categories}
                 addOns={pricing.addOns}
                 commissionSettings={commissionSettings}
@@ -1002,6 +1054,35 @@ export default function App() {
                 onUpdateCommissionSettings={setCommissionSettings}
                 rolesOn={Boolean(access?.installed)}
                 manageAdmins={can.manageAdmins}
+              />
+            )}
+
+            {currentPage === "requests" && (
+              <Requests
+                // Who a form can be for: a worker login's own workers, or
+                // every active worker for an admin or secretary.
+                workers={(can.reviewRequests ? activeWorkers : workers).filter(
+                  (worker) => worker.status === "Active" && isSalesWorker(worker)
+                )}
+                canReview={can.reviewRequests}
+                ownLogin={access?.role === "worker" && access?.shared === false}
+              />
+            )}
+
+            {currentPage === "payslips" && (
+              <Payslips
+                orders={orders}
+                workers={workers.filter(isSalesWorker)}
+                quotaSettings={quotaSettings}
+                own={access?.role === "worker"}
+              />
+            )}
+
+            {currentPage === "quota" && (
+              <QuotaSettings
+                settings={quotaSettings}
+                onChange={setQuotaSettings}
+                orders={orders}
               />
             )}
 

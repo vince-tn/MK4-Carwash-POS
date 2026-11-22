@@ -1,14 +1,15 @@
 import { useMemo, useState } from "react";
 import { supabase } from "../lib/supabaseClient";
 import { localDateString } from "../lib/reportUtils";
-import { calculateCommission, centavos } from "../lib/commission";
+import { addOnLineFor, assignmentsFor, creditSale, partsWithNobody } from "../lib/commission";
+import { DoneBy, QtyStepper, WorkerPick } from "./WhoDidIt";
 
 const peso = new Intl.NumberFormat("en-PH", {
   style: "currency",
   currency: "PHP",
 });
 
-function createBlankService(pricingData) {
+function createBlankService(pricingData, ownWorker) {
   const firstCategory = pricingData[0];
   const firstItem = firstCategory?.items?.[0];
 
@@ -19,13 +20,18 @@ function createBlankService(pricingData) {
     price: firstItem?.price || 0,
     commissionType: firstCategory?.commissionType || "",
     commissionRate: firstCategory?.commissionRate || 0,
+    // Who did it (components/WhoDidIt). On a login of one worker's own it
+    // starts on them (""); otherwise on nobody, to be chosen.
+    doneBy: ownWorker ? [""] : [],
+    steps: {},
   };
 }
 
 export default function WorkerForm({
   onAddOrder,
   workers,
-  chooseWorkerLabel = "Select your name",
+  // Every active worker, for choosing who did what (supabase/25).
+  helpers = [],
   commissionSettings,
   pricingData,
   addOns,
@@ -33,9 +39,13 @@ export default function WorkerForm({
   const today = localDateString();
   const activeWorkers = workers.filter((worker) => worker.status === "Active");
 
-  // A personal login has one worker, chosen for them. The shared worker login
-  // has several, and none is preselected, so a sale is never filed under the
-  // first name in the list because nobody changed it.
+  // There is no "Worker" for the whole car any more (client, 2026-11-18):
+  // who did it is chosen service by service, detail by detail and add-on by
+  // add-on below, and the database files the sale under the first worker
+  // credited (supabase/30). On a login of one worker's own, everything starts
+  // on them. On the shared login, or for a secretary, everything starts on
+  // nobody, so a car is never credited to whoever happens to be first in a
+  // list.
   const defaultWorkerId = activeWorkers.length === 1 ? activeWorkers[0].id : "";
 
   const [form, setForm] = useState({
@@ -46,8 +56,10 @@ export default function WorkerForm({
     carType: "Medium",
     workerId: defaultWorkerId,
     manager: "",
-    services: [createBlankService(pricingData)],
+    services: [createBlankService(pricingData, defaultWorkerId)],
     selectedAddOns: [],
+    // Per chosen add-on: how many, and who did it ("" = the car's worker).
+    addOnChoices: {},
     laborDetails: "",
     laborAmount: "",
     paymentEnabled: {
@@ -74,6 +86,14 @@ export default function WorkerForm({
   const [proofStatus, setProofStatus] = useState("");
 
   const selectedWorker = workers.find((worker) => worker.id === form.workerId);
+
+  // Everyone who can be credited, with their commission rules. A worker
+  // login's own list is the authority for its workers.
+  const workersById = useMemo(
+    () => new Map([...helpers, ...workers].map((worker) => [worker.id, worker])),
+    [helpers, workers]
+  );
+  const pickable = helpers.length ? helpers : activeWorkers;
 
   // Payment proofs are phone photos or screenshots, typically 2-5 MB raw.
   // They are re-encoded as JPEG of at most 50 KB, about six times smaller
@@ -136,41 +156,66 @@ export default function WorkerForm({
     .find((addOn) => addOn?.workerSetsPrice);
 
   // Each chosen add-on as it will be charged: Labor at the worker's amount,
-  // everything else at the price list's.
+  // everything else at the price list's, times how many.
   const addOnLines = useMemo(() => {
-    return form.selectedAddOns.map((name) => {
-      const addOn = addOns.find((item) => item.name === name);
-      const isLabor = Boolean(addOn?.workerSetsPrice);
-      const price = isLabor
-        ? Number(form.laborAmount) || 0
-        : Number(addOn?.price) || 0;
-      const commissionRate = Number(addOn?.commissionRate) || 0;
-
-      return {
-        name,
-        price,
-        commissionRate,
-        commission: centavos(price * (commissionRate / 100)),
-        details: isLabor ? form.laborDetails.trim() : "",
-      };
-    });
-  }, [form.selectedAddOns, form.laborAmount, form.laborDetails, addOns]);
+    return form.selectedAddOns.map((name) =>
+      addOnLineFor(
+        addOns.find((item) => item.name === name) || { name },
+        {
+          ...form.addOnChoices[name],
+          laborAmount: form.laborAmount,
+          laborDetails: form.laborDetails,
+        },
+        form.workerId
+      )
+    );
+  }, [form.selectedAddOns, form.addOnChoices, form.laborAmount, form.laborDetails, form.workerId, addOns]);
 
   const addOnTotal = addOnLines.reduce((sum, line) => sum + line.price, 0);
 
   const discount = form.paymentEnabled.discount ? Number(form.discount) || 0 : 0;
   const total = Math.max(serviceTotal + addOnTotal - discount, 0);
 
+  // Each worker earns their part under their own rule (lib/commission).
   const commissionResult = useMemo(() => {
-    return calculateCommission({
-      services: form.services,
+    return creditSale({
+      services: form.services.map((service) => ({
+        ...service,
+        assignments: assignmentsFor(
+          service,
+          pricingData.find((item) => item.category === service.category),
+          form.workerId
+        ),
+      })),
       addOnLines,
-      worker: selectedWorker,
+      workersById,
       commissionSettings,
     });
-  }, [form.services, addOnLines, selectedWorker, commissionSettings]);
+  }, [form.services, form.workerId, addOnLines, workersById, commissionSettings, pricingData]);
 
   const commission = commissionResult.commission;
+
+  // Each worker's commission on this car, the car's worker first.
+  const split = useMemo(() => {
+    const byWorker = new Map();
+    const credits = [
+      ...commissionResult.services.flatMap((service) => service.credits),
+      ...commissionResult.addOnLines.flatMap((line) => line.credits),
+      ...commissionResult.saleCredits,
+    ];
+
+    for (const credit of credits) {
+      byWorker.set(credit.workerId, (byWorker.get(credit.workerId) || 0) + credit.commission);
+    }
+
+    return [...byWorker.entries()]
+      .map(([workerId, amount]) => ({
+        workerId,
+        name: workersById.get(workerId)?.name || "—",
+        amount,
+      }))
+      .sort((a, b) => (b.workerId === form.workerId) - (a.workerId === form.workerId) || b.amount - a.amount);
+  }, [commissionResult, workersById, form.workerId]);
 
   const totalPaid =
     (form.paymentEnabled.cash ? Number(form.cash) || 0 : 0) +
@@ -212,7 +257,7 @@ export default function WorkerForm({
   function addService() {
     setForm((prev) => ({
       ...prev,
-      services: [...prev.services, createBlankService(pricingData)],
+      services: [...prev.services, createBlankService(pricingData, defaultWorkerId)],
     }));
   }
 
@@ -244,6 +289,8 @@ export default function WorkerForm({
             price: firstItem?.price || 0,
             commissionType: categoryData.commissionType,
             commissionRate: categoryData.commissionRate,
+            // Another service's steps mean nothing here.
+            steps: {},
           };
         }
 
@@ -275,6 +322,26 @@ export default function WorkerForm({
     });
   }
 
+  // Who did a service, from the Done by picker.
+  function updateServiceWorkers(id, patch) {
+    setForm((prev) => ({
+      ...prev,
+      services: prev.services.map((service) =>
+        service.id === id ? { ...service, ...patch } : service
+      ),
+    }));
+  }
+
+  function updateAddOnChoice(name, patch) {
+    setForm((prev) => ({
+      ...prev,
+      addOnChoices: {
+        ...prev.addOnChoices,
+        [name]: { ...prev.addOnChoices[name], ...patch },
+      },
+    }));
+  }
+
   function toggleAddOn(name) {
     const addOn = addOns.find((item) => item.name === name);
 
@@ -282,9 +349,13 @@ export default function WorkerForm({
       const exists = prev.selectedAddOns.includes(name);
 
       if (exists) {
+        const addOnChoices = { ...prev.addOnChoices };
+        delete addOnChoices[name];
+
         return {
           ...prev,
           selectedAddOns: prev.selectedAddOns.filter((item) => item !== name),
+          addOnChoices,
           ...(addOn?.workerSetsPrice ? { laborDetails: "", laborAmount: "" } : {}),
         };
       }
@@ -312,8 +383,9 @@ export default function WorkerForm({
       carType: "Medium",
       workerId: defaultWorkerId,
       manager: "",
-      services: [createBlankService(pricingData)],
+      services: [createBlankService(pricingData, defaultWorkerId)],
       selectedAddOns: [],
+      addOnChoices: {},
       laborDetails: "",
       laborAmount: "",
       paymentEnabled: {
@@ -348,12 +420,19 @@ export default function WorkerForm({
       return;
     }
 
-    if (!form.workerId) {
-      alert(
-        activeWorkers.length
-          ? "Please choose which worker did this car."
-          : "Please select a worker. Add workers on the Employees page."
-      );
+    if (!pickable.length) {
+      alert("There are no active workers. Add workers on the Employees page.");
+      return;
+    }
+
+    const nobody = partsWithNobody({
+      services: form.services,
+      pricingData,
+      leadId: form.workerId,
+      addOnLines,
+    });
+    if (nobody.length) {
+      alert(`Choose who did ${nobody.join(", ")}.`);
       return;
     }
 
@@ -404,14 +483,15 @@ export default function WorkerForm({
     // No id here: the database assigns the sales order number on save.
     const order = {
       ...form,
-      // Each line's commission is stored, for the breakdown in Sales Records.
-      services: form.services.map((service, index) => ({
-        ...service,
-        commission: commissionResult.serviceCommissions[index],
-      })),
-      addOnLines,
+      // Each line with its commission and who earns it (supabase/25).
+      services: commissionResult.services,
+      addOnLines: commissionResult.addOnLines,
+      saleCredits: commissionResult.saleCredits,
       photoPath,
-      washerName: selectedWorker?.name || "Unknown Worker",
+      // No worker for the whole car: the database files it under the first
+      // worker credited (supabase/30). Named here only for the screen.
+      workerId: "",
+      washerName: split[0]?.name || "",
       serviceTotal,
       addOnTotal,
       total,
@@ -522,26 +602,7 @@ export default function WorkerForm({
               />
             </label>
 
-            <label>
-              Worker
-              <select
-                value={form.workerId}
-                onChange={(e) => updateField("workerId", e.target.value)}
-              >
-                {activeWorkers.length > 1 && (
-                  <option value="" disabled>
-                    {chooseWorkerLabel}
-                  </option>
-                )}
-                {activeWorkers.map((worker) => (
-                  <option key={worker.id} value={worker.id}>
-                    {worker.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <label>
+            <label className="wide-field">
               Staff on Duty
               <input
                 type="text"
@@ -627,6 +688,16 @@ export default function WorkerForm({
                       />
                     </label>
                   </div>
+
+                  <DoneBy
+                    service={service}
+                    processes={selectedCategory?.processes || []}
+                    helpers={pickable}
+                    leadId={form.workerId}
+                    leadName={selectedWorker?.name}
+                    leadSuffix=""
+                    onChange={(patch) => updateServiceWorkers(service.id, patch)}
+                  />
                 </div>
               );
             })}
@@ -659,6 +730,39 @@ export default function WorkerForm({
                 );
               })}
             </div>
+
+            {addOnLines.length > 0 && (
+              <ul className="addon-lines">
+                {addOnLines.map((line) => {
+                  const addOn = addOns.find((item) => item.name === line.name);
+
+                  return (
+                    <li key={line.name}>
+                      <strong>{line.name}</strong>
+                      {addOn?.workerSetsPrice ? (
+                        <span className="field-hint">Once</span>
+                      ) : (
+                        <QtyStepper
+                          value={line.qty}
+                          onChange={(qty) => updateAddOnChoice(line.name, { qty })}
+                          label={`How many ${line.name}`}
+                        />
+                      )}
+                      <WorkerPick
+                        value={form.addOnChoices[line.name]?.workerId}
+                        onChange={(workerId) => updateAddOnChoice(line.name, { workerId })}
+                        helpers={pickable}
+                        leadId={form.workerId}
+                        leadName={selectedWorker?.name}
+                    leadSuffix=""
+                        label={`${line.name} done by`}
+                      />
+                      <span className="addon-line-amount">{peso.format(line.price)}</span>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
 
             {laborAddOn && (
               <div className="form-grid labor-fields">
@@ -896,8 +1000,8 @@ export default function WorkerForm({
         </div>
 
         <div className="receipt-row">
-          <span>Worker</span>
-          <strong>{selectedWorker?.name || "—"}</strong>
+          <span>Workers</span>
+          <strong>{split.map((part) => part.name).join(", ") || "—"}</strong>
         </div>
 
         <div className="receipt-row">
@@ -921,6 +1025,20 @@ export default function WorkerForm({
           <strong>{peso.format(addOnTotal)}</strong>
         </div>
 
+        {addOnLines.length > 0 && (
+          <div className="receipt-service-list">
+            {addOnLines.map((line) => (
+              <div key={line.name}>
+                <span>
+                  {line.qty > 1 ? `${line.qty} x ` : ""}
+                  {line.name}
+                </span>
+                <strong>{peso.format(line.price)}</strong>
+              </div>
+            ))}
+          </div>
+        )}
+
         <div className="receipt-row">
           <span>Discount</span>
           <strong>{peso.format(discount)}</strong>
@@ -940,6 +1058,17 @@ export default function WorkerForm({
           <span>Commission Rule</span>
           <strong>{commissionResult.label}</strong>
         </div>
+
+        {split.length > 1 && (
+          <div className="receipt-service-list">
+            {split.map((part) => (
+              <div key={part.workerId}>
+                <span>{part.name}</span>
+                <strong>{peso.format(part.amount)}</strong>
+              </div>
+            ))}
+          </div>
+        )}
 
         <div className="receipt-total">
           <span>Total</span>
