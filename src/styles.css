@@ -2725,13 +2725,89 @@ select.needs-worker {
   color: var(--danger);
 }
 
-/* The payslip's "Services done" list (client, 2026-12-07). */
-.payslip-breakdown tfoot td {
-  font-weight: 900;
-  border-top: 2px solid var(--black);
+/* The payslip laid out like the shop's own sheet (client, 2026-12-07): the
+   worker and their total, then each service indented with how many. */
+.payslip-sheet {
+  min-width: 0;
+  width: 100%;
+  font-size: 14px;
+  border-collapse: collapse;
 }
 
-.payslip-breakdown td:nth-child(2),
-.payslip-breakdown th:nth-child(2) {
-  text-align: center;
+.payslip-sheet th,
+.payslip-sheet td {
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+
+.payslip-sheet th:nth-child(2),
+.payslip-sheet td:nth-child(2) {
+  text-align: right;
+  width: 70px;
+}
+
+.payslip-sheet th:nth-child(3),
+.payslip-sheet td:nth-child(3) {
+  text-align: right;
+  width: 120px;
+  color: var(--muted);
+}
+
+.payslip-sheet-total th {
+  font-size: 16px;
+  font-weight: 900;
+  color: var(--black);
+  text-transform: none;
+  letter-spacing: 0;
+  border-bottom: 2px solid var(--black);
+}
+
+.payslip-sheet tbody td:first-child {
+  padding-left: 24px;
+}
+
+.payslip-sheet-group td {
+  padding-left: 12px !important;
+  font-size: 12px;
+  font-weight: 900;
+  color: var(--muted);
+  text-transform: uppercase;
+}
+
+.payslip-day-by-day summary {
+  cursor: pointer;
+  font-weight: 800;
+  color: var(--black);
+  padding: 6px 0;
+}
+
+.payslip-day-by-day[open] summary {
+  margin-bottom: 8px;
+}
+
+/* On a phone the service names get the room; the numbers stay narrow. */
+@media (max-width: 700px) {
+  .payslip {
+    padding: 14px;
+  }
+
+  .payslip-sheet th,
+  .payslip-sheet td {
+    padding: 6px 4px;
+  }
+
+  .payslip-sheet th:nth-child(2),
+  .payslip-sheet td:nth-child(2) {
+    width: 36px;
+  }
+
+  .payslip-sheet th:nth-child(3),
+  .payslip-sheet td:nth-child(3) {
+    width: 88px;
+  }
+
+  .payslip-sheet tbody td:first-child {
+    padding-left: 12px;
+  }
 }

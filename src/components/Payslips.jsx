@@ -71,73 +71,52 @@ export function PayslipCard({ name, slip }) {
         </div>
       </header>
 
-      {/* What they did, as the shop's own sheet lists it (client, 2026-12-07). */}
-      {slip.breakdown?.length > 0 && (
-        <div className="table-wrap">
-          <table className="payslip-days payslip-breakdown">
-            <thead>
-              <tr>
-                <th>Services done</th>
-                <th>Count</th>
-                <th>Commission</th>
-              </tr>
-            </thead>
-            <tbody>
-              {slip.breakdown.map((line) => (
-                <tr key={`${line.kind}|${line.label}|${line.process}`}>
-                  <td>
-                    {line.label}
-                    {line.process ? ` (${line.process})` : ""}
-                    {line.kind === "addon" ? " (add-on)" : ""}
-                  </td>
-                  <td>{line.count}</td>
-                  <td>{peso.format(line.commission)}</td>
-                </tr>
-              ))}
-            </tbody>
-            <tfoot>
-              <tr>
-                <td>Total</td>
-                <td>{slip.breakdownCount}</td>
-                <td>{peso.format(slip.breakdownCommission)}</td>
-              </tr>
-            </tfoot>
-          </table>
-        </div>
-      )}
-
-      <div className="table-wrap">
-        <table className="payslip-days">
-          <thead>
+      {/* What they did, laid out like the shop's own sheet (client,
+          2026-12-07): the worker and their total, then each service and how
+          many, then add-ons. */}
+      <table className="payslip-sheet">
+        <thead>
+          <tr className="payslip-sheet-total">
+            <th>{name}</th>
+            <th>{slip.breakdownCount}</th>
+            <th>{peso.format(slip.breakdownCommission)}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {slip.breakdown.length === 0 && (
             <tr>
-              <th>Day</th>
-              <th>Shop cars / quota</th>
-              <th>Cars worked</th>
-              <th>Commission</th>
-              <th>Quota bonus</th>
+              <td colSpan={3} className="field-hint">No services recorded this week.</td>
             </tr>
-          </thead>
-          <tbody>
-            {slip.days.map((day, i) => (
-              <tr key={day.day}>
-                <td>
-                  {DAY_NAMES[i]} {day.day.slice(5)}
-                </td>
-                <td className={day.reached ? "success-text" : ""}>
-                  {day.shopCars} / {day.quota}
-                  {day.reached ? " ✓" : ""}
-                </td>
-                <td>{day.cars}</td>
-                <td>{peso.format(day.commission)}</td>
-                <td>{day.bonus > 0 ? peso.format(day.bonus) : "—"}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+          )}
+          {["service", "addon", "sale"].map((kind) => {
+            const lines = slip.breakdown.filter((line) => line.kind === kind);
+            if (!lines.length) return null;
+
+            return (
+              <Fragment key={kind}>
+                {kind !== "service" && (
+                  <tr className="payslip-sheet-group">
+                    <td colSpan={3}>{kind === "addon" ? "Add-ons" : "Other"}</td>
+                  </tr>
+                )}
+                {lines.map((line) => (
+                  <tr key={`${line.kind}|${line.label}|${line.process}`}>
+                    <td>
+                      {line.label}
+                      {line.process ? ` (${line.process})` : ""}
+                    </td>
+                    <td>{line.count}</td>
+                    <td>{peso.format(line.commission)}</td>
+                  </tr>
+                ))}
+              </Fragment>
+            );
+          })}
+        </tbody>
+      </table>
 
       <dl className="payslip-totals">
-        <dt>Commission ({slip.cars} cars)</dt>
+        <dt>Commission</dt>
         <dd>{peso.format(slip.commission)}</dd>
         <dt>Quota bonus ({slip.bonusDays} {slip.bonusDays === 1 ? "day" : "days"})</dt>
         <dd>{peso.format(slip.bonus)}</dd>
@@ -155,6 +134,41 @@ export function PayslipCard({ name, slip }) {
         <dt className="payslip-net">Estimated pay</dt>
         <dd className="payslip-net">{peso.format(slip.net)}</dd>
       </dl>
+
+      {/* Each day's cars and quota bonus: open on the phone when wanted,
+          left out of print. */}
+      <details className="payslip-day-by-day no-print">
+        <summary>Day by day</summary>
+        <div className="table-wrap">
+          <table className="payslip-days">
+            <thead>
+              <tr>
+                <th>Day</th>
+                <th>Shop cars / quota</th>
+                <th>Cars worked</th>
+                <th>Commission</th>
+                <th>Quota bonus</th>
+              </tr>
+            </thead>
+            <tbody>
+              {slip.days.map((day, i) => (
+                <tr key={day.day}>
+                  <td>
+                    {DAY_NAMES[i]} {day.day.slice(5)}
+                  </td>
+                  <td className={day.reached ? "success-text" : ""}>
+                    {day.shopCars} / {day.quota}
+                    {day.reached ? " ✓" : ""}
+                  </td>
+                  <td>{day.cars}</td>
+                  <td>{peso.format(day.commission)}</td>
+                  <td>{day.bonus > 0 ? peso.format(day.bonus) : "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </details>
 
       {slip.pending.length > 0 && (
         <p className="field-hint">

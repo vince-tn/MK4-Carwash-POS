@@ -81,6 +81,42 @@ export function quotaFor(day, settings = []) {
  */
 const KIND_ORDER = { service: 1, addon: 2, sale: 3 };
 
+/*
+ * A service as the shop's own sheet writes it (client, 2026-12-07): the
+ * category and a short size, "Premium Wash L". A size that only repeats the
+ * category ("Motor Wash" / "Motorwash") is left off; a size not listed here
+ * is kept as typed.
+ */
+const SIZE_SHORT = {
+  "extra small": "XS",
+  xs: "XS",
+  "xs & small": "XS & S",
+  small: "S",
+  medium: "M",
+  large: "L",
+  xlarge: "XL",
+  "x-large": "XL",
+  "extra large": "XL",
+  xl: "XL",
+  xxl: "XXL",
+};
+
+const squash = (value) => String(value || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+
+export function serviceLabel(category, size) {
+  const name = String(category || "").trim() || "Service";
+  const sized = String(size || "").trim();
+  if (!sized || squash(sized) === squash(name)) return name;
+  return `${name} ${SIZE_SHORT[sized.toLowerCase().replace(/\s+/g, " ")] || sized}`;
+}
+
+// my_pay_week (31) names a service "Category - Size"; the payslip shows it
+// the same way as the office's copy.
+export function serviceLabelFromDb(label) {
+  const at = String(label || "").lastIndexOf(" - ");
+  return at < 0 ? String(label || "") : serviceLabel(label.slice(0, at), label.slice(at + 3));
+}
+
 function lineFor(order, credit) {
   const trim = (value) => String(value || "").trim();
 
@@ -88,10 +124,9 @@ function lineFor(order, credit) {
     const service = (order.services || []).find(
       (item, i) => (item.id || `service-${i}`) === credit.serviceId
     );
-    const size = trim(service?.size);
     return {
       kind: "service",
-      label: size ? `${trim(service?.category)} - ${size}` : trim(service?.category) || "Service",
+      label: serviceLabel(service?.category, service?.size),
       process: credit.process || "",
       count: 1,
     };
@@ -202,7 +237,9 @@ export function buildPayslip({ start, days, settings, requests = [], lines: done
     ...week,
     days: lines,
     breakdown,
-    breakdownCount: breakdown.filter((line) => line.kind !== "sale").reduce((total, line) => total + line.count, 0),
+    // The worker's total on the sheet: services done. Add-ons are listed
+    // apart, so a car with a wash and a Machine is not counted twice.
+    breakdownCount: breakdown.filter((line) => line.kind === "service").reduce((total, line) => total + line.count, 0),
     breakdownCommission: round2(breakdown.reduce((total, line) => total + line.commission, 0)),
     cars: lines.reduce((total, day) => total + day.cars, 0),
     commission,
@@ -274,7 +311,9 @@ export function payslipFromWeek(week) {
     start: week.start,
     settings: week.quotaSettings,
     requests: week.requests,
-    lines: week.lines || [],
+    lines: (week.lines || []).map((line) =>
+      line.kind === "service" ? { ...line, label: serviceLabelFromDb(line.label) } : line
+    ),
     days: week.days.map((day) => ({
       day: day.date,
       shopCars: day.shopCars,
