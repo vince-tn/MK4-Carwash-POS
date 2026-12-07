@@ -2656,12 +2656,14 @@ select.done-by-add {
   color: var(--danger);
 }
 
+.payslip-totals .payslip-less.is-none,
 .payslip-totals .payslip-less.is-skipped {
   color: var(--muted);
 }
 
 .payslip-term {
   font-weight: 800;
+  white-space: nowrap;
 }
 
 .payslip-balance {
