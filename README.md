@@ -16,7 +16,7 @@ Everyone logs in. The role on the employee's record decides what opens:
 |---|---|---|
 | Admin | Dashboard, Sales Records, Commission Report, Employees, Logins, Services, Vale / Cash Advance, Payslips, Quota | their own |
 | Secretary | Worker Form (for any worker), Sales Records, Commission Report, Employees, Vale / Cash Advance, Payslips | shared `secretary@mk4.pos` |
-| Worker | Worker Form (who did each service is chosen on it), Vale / Cash Advance; on a login of their own, also their own payslip and forms | shared `worker@mk4.pos` |
+| Worker | Vale / Cash Advance; on a login of their own, also their own payslip and forms. No Worker Form: the secretary records their cars | shared `worker@mk4.pos` |
 
 An employee's **Login Email** links them to a login. A Worker or Secretary
 saved with it blank gets the shared login for their role. Setting someone
@@ -46,8 +46,8 @@ Client revision of 2026-11-13 (`supabase/25`-`28`):
   is kept per sale in `order_credits`, which every report reads.
   The form has no single "Worker" for the whole car (`supabase/30`): every
   service, detail and add-on must have someone on it, and the sale is filed
-  under the first worker credited. On the shared worker login at least one
-  worker of that login must be on the car.
+  under the first worker credited. Since `supabase/31` only a secretary
+  records sales; worker logins cannot.
 - **Daily quota bonus.** Weekdays 60 cars, weekends (Saturday and Sunday) 80,
   ₱150 each (Quota page). On a day the shop reaches the quota, every worker
   who worked on at least one car that day earns the bonus. A change applies
@@ -61,8 +61,12 @@ Client revision of 2026-11-13 (`supabase/25`-`28`):
   Monday: commission plus quota bonus, less approved Vale and Cash Advance dated in the
   week. Admins and secretaries see, print and export everyone's. A worker on a
   login of their own sees theirs; the shared worker login does not, since
-  everyone uses it. It is not a payroll record: nothing is stored, it is
-  worked out from the sales, the quota rules and the forms.
+  everyone uses it. Each payslip lists the services done, as the shop's own
+  sheet does: each service and size (and package detail), each add-on by
+  quantity, with how many and the commission (`supabase/31`); "Services
+  CSV" exports that list for every worker. It is not a payroll record:
+  nothing is stored, it is worked out from the sales, the quota rules and the
+  forms.
 
 ### Logins page: one-time setup
 

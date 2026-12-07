@@ -57,14 +57,19 @@ begin
   procedure_ok := n = 0; wrong := wrong + (not procedure_ok)::int;
   raise notice 'SALES WHOSE CREDITS DO NOT ADD UP: % -- %', n, case when procedure_ok then 'ok' else 'WRONG' end;
 
-  -- 1. The shared worker login records a car done by two workers, with
-  --    2x an add-on done by the second, and a flat amount for the first.
   perform set_config('request.jwt.claims', json_build_object('role', 'authenticated', 'email', v_worker)::text, true);
   execute 'set local role authenticated';
 
   select count(*) into n from public.active_workers();
   procedure_ok := n >= 2; wrong := wrong + (not procedure_ok)::int;
   raise notice 'WORKER LOGIN SEES ACTIVE WORKERS: % -- %', n >= 2, case when procedure_ok then 'ok' else 'WRONG' end;
+  execute 'reset role';
+
+  -- 1. The secretary records a car done by two workers, with 2x an add-on
+  --    done by the second, and a flat amount for the first. (Since 31 only a
+  --    secretary records sales; before 31 this ran as the worker login.)
+  perform set_config('request.jwt.claims', json_build_object('role', 'authenticated', 'email', v_secretary)::text, true);
+  execute 'set local role authenticated';
 
   r := public.create_order(jsonb_build_object(
     'worker_id', wa, 'plate_number', 'TEST 25', 'commission', 999,
@@ -144,6 +149,9 @@ begin
   procedure_ok := msg = 'refused'; wrong := wrong + (not procedure_ok)::int;
   raise notice 'ADD-ON ZERO TIMES: % (want refused) -- %', msg, case when procedure_ok then 'ok' else 'WRONG' end;
 
+  execute 'reset role';
+  perform set_config('request.jwt.claims', json_build_object('role', 'authenticated', 'email', v_worker)::text, true);
+  execute 'set local role authenticated';
   select count(*) into n from public.order_credits;
   procedure_ok := n = 0; wrong := wrong + (not procedure_ok)::int;
   raise notice 'WORKER LOGIN READS CREDITS: % rows (want 0) -- %', n, case when procedure_ok then 'ok' else 'WRONG' end;

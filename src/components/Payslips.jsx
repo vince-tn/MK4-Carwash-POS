@@ -71,6 +71,41 @@ export function PayslipCard({ name, slip }) {
         </div>
       </header>
 
+      {/* What they did, as the shop's own sheet lists it (client, 2026-12-07). */}
+      {slip.breakdown?.length > 0 && (
+        <div className="table-wrap">
+          <table className="payslip-days payslip-breakdown">
+            <thead>
+              <tr>
+                <th>Services done</th>
+                <th>Count</th>
+                <th>Commission</th>
+              </tr>
+            </thead>
+            <tbody>
+              {slip.breakdown.map((line) => (
+                <tr key={`${line.kind}|${line.label}|${line.process}`}>
+                  <td>
+                    {line.label}
+                    {line.process ? ` (${line.process})` : ""}
+                    {line.kind === "addon" ? " (add-on)" : ""}
+                  </td>
+                  <td>{line.count}</td>
+                  <td>{peso.format(line.commission)}</td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr>
+                <td>Total</td>
+                <td>{slip.breakdownCount}</td>
+                <td>{peso.format(slip.breakdownCommission)}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      )}
+
       <div className="table-wrap">
         <table className="payslip-days">
           <thead>
@@ -229,6 +264,25 @@ function EveryonesPayslips({ orders, workers, quotaSettings, start }) {
     );
   }
 
+  // What each worker did, laid out like the shop's own sheet: the worker with
+  // their total, then each service and how many.
+  function exportServicesCSV() {
+    const money = (value) => Number(value).toFixed(2);
+    const rows = slips
+      .filter((slip) => slip.breakdown.length)
+      .flatMap((slip) => [
+        [slip.name, "", slip.breakdownCount, money(slip.commission)],
+        ...slip.breakdown.map((line) => [
+          "",
+          `${line.label}${line.process ? ` (${line.process})` : ""}${line.kind === "addon" ? " (add-on)" : ""}`,
+          line.count,
+          money(line.commission),
+        ]),
+      ]);
+
+    downloadCSV(`mk4-services-done-${start}.csv`, ["Worker", "Service", "Count", "Commission"], rows);
+  }
+
   if (loadError) return <p className="empty danger-text">Could not load the Vale / Cash Advance forms: {loadError}</p>;
   if (!requests) return <p className="empty">Loading payslips...</p>;
   if (!slips.length) return <p className="empty">No workers to show for this week.</p>;
@@ -243,6 +297,9 @@ function EveryonesPayslips({ orders, workers, quotaSettings, start }) {
           </button>
           <button type="button" className="secondary-btn no-margin" onClick={exportCSV}>
             <Download size={16} /> CSV
+          </button>
+          <button type="button" className="secondary-btn no-margin" onClick={exportServicesCSV}>
+            <Download size={16} /> Services CSV
           </button>
         </div>
       </div>

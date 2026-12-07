@@ -8,8 +8,10 @@
  *              Logins, Services, Requests, Payslips, Quota
  *   Secretary  Worker Form, Sales Records, Commission Report, Employees,
  *              Requests, Payslips
- *   Worker     Worker Form, Requests, and their own Payslip on a login of
- *              their own (not on the shared worker login)
+ *   Worker     Vale / Cash Advance, and their own Payslip on a login of
+ *              their own (not on the shared worker login). No Worker Form
+ *              since 2026-12-07: the secretary records every car for them
+ *              (supabase/31 refuses a worker login's sale).
  * and a signed-out visitor gets only the login page. The database enforces
  * the same rules; this only decides what is shown.
  */
@@ -112,14 +114,15 @@ export function accessFor(access, isLoggedIn) {
 
   if (access.role === "worker") {
     // Only the workers on this login: the worker themselves, or everyone on
-    // the shared worker login. Vale / Cash Advance forms for everyone; a payslip only
-    // on a login of one's own, since everyone uses the shared one.
+    // the shared worker login, for choosing whose Vale / Cash Advance it is.
+    // A payslip only on a login of one's own, since everyone uses the shared
+    // one. No Worker Form: the secretary records the cars (client,
+    // 2026-12-07).
+    const own = access.shared === false;
     return {
       ...NOTHING,
-      pages: access.shared === false ? ["form", "requests", "payslips"] : ["form", "requests"],
-      home: "form",
-      loadPricing: true,
-      loadCommission: true,
+      pages: own ? ["payslips", "requests"] : ["requests"],
+      home: own ? "payslips" : "requests",
       loadWorkers: "mine",
     };
   }

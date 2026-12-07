@@ -2724,3 +2724,14 @@ select.needs-worker {
   border-color: var(--danger);
   color: var(--danger);
 }
+
+/* The payslip's "Services done" list (client, 2026-12-07). */
+.payslip-breakdown tfoot td {
+  font-weight: 900;
+  border-top: 2px solid var(--black);
+}
+
+.payslip-breakdown td:nth-child(2),
+.payslip-breakdown th:nth-child(2) {
+  text-align: center;
+}
