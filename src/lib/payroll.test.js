@@ -105,3 +105,55 @@ test("a worker's own week from the database gives the same payslip", () => {
 
   assert.deepEqual([slip.commission, slip.bonus, slip.cashAdvance, slip.net], [75, 150, 50, 175]);
 });
+
+test("the breakdown lists what each worker did, like the shop's sheet", async () => {
+  const { payslipsFor: slipsFor, payslipFromWeek: fromWeek } = await import("./payroll.js");
+  const wash = (id, size) => ({ id, category: "Premium Wash", size, price: 250 });
+  const credit = (fields) => ({ workerName: "Abner", share: 1, salesAmount: 1, ...fields });
+  const orders = [
+    {
+      date: "2026-11-16",
+      services: [wash("s1", "Medium"), { id: "s2", category: "Full Package", size: "Large", price: 5000 }],
+      addOnLines: [{ id: "x1", name: "Machine", qty: 2, price: 1000 }],
+      credits: [
+        credit({ kind: "service", serviceId: "s1", workerId: "ab", commission: 75 }),
+        credit({ kind: "service", serviceId: "s2", workerId: "ab", process: "Interior", commission: 500 }),
+        { kind: "service", serviceId: "s2", workerId: "ra", workerName: "Randy", process: "Exterior", share: 0.5, salesAmount: 1, commission: 500 },
+        credit({ kind: "addon", addOnId: "x1", workerId: "ab", commission: 100 }),
+      ],
+    },
+    {
+      date: "2026-11-18",
+      services: [wash("s3", "Medium ")],
+      addOnLines: [],
+      credits: [credit({ kind: "service", serviceId: "s3", workerId: "ab", commission: 75 })],
+    },
+  ];
+  const workers = [
+    { id: "ab", name: "Abner", status: "Active" },
+    { id: "ra", name: "Randy", status: "Active" },
+  ];
+
+  const abner = slipsFor({ orders, workers, settings: [], requests: [], start: "2026-11-16" }).find((s) => s.name === "Abner");
+  assert.deepEqual(
+    abner.breakdown.map((l) => [l.label, l.process, l.count, l.commission]),
+    [
+      ["Full Package - Large", "Interior", 1, 500],
+      ["Premium Wash - Medium", "", 2, 150],
+      ["Machine", "", 2, 100],
+    ],
+    "services by name (a stray space does not split a line), then add-ons by quantity; only their own detail"
+  );
+  assert.equal(abner.breakdownCount, 5);
+  assert.equal(abner.commission, 750);
+  assert.equal(abner.breakdownCommission, abner.commission, "the breakdown adds up to the commission");
+
+  const own = fromWeek({
+    start: "2026-11-16",
+    quotaSettings: [],
+    requests: [],
+    days: ["16", "17", "18", "19", "20", "21", "22"].map((d) => ({ date: `2026-11-${d}`, shopCars: 0, cars: 0, commission: 0 })),
+    lines: [{ kind: "service", label: "Premium Wash - Medium", process: "", count: 2, commission: 150 }],
+  });
+  assert.deepEqual(own.breakdown.map((l) => [l.label, l.count]), [["Premium Wash - Medium", 2]]);
+});

@@ -13,8 +13,8 @@ test("each role opens exactly the pages the client specified", () => {
     ["signed out", role(null), false, ["login"], "login"],
     ["admin", role("admin"), true, ["dashboard", "records", "commissions", "workers", "logins", "services", "requests", "payslips", "quota"], "dashboard"],
     ["secretary", role("secretary"), true, ["form", "records", "commissions", "workers", "requests", "payslips"], "records"],
-    ["shared worker login", { ...role("worker"), shared: true }, true, ["form", "requests"], "form"],
-    ["a worker's own login", { ...role("worker"), shared: false }, true, ["form", "requests", "payslips"], "form"],
+    ["shared worker login", { ...role("worker"), shared: true }, true, ["requests"], "requests"],
+    ["a worker's own login", { ...role("worker"), shared: false }, true, ["payslips", "requests"], "payslips"],
     ["login with no active employee", role(null), true, [], null],
   ];
 
@@ -28,6 +28,8 @@ test("each role opens exactly the pages the client specified", () => {
 test("each role loads and edits only what it can open", () => {
   assert.equal(accessFor(role("admin"), true).pages.includes("form"), false);
   assert.equal(accessFor(role("worker"), true).loadOrders, false);
+  assert.equal(accessFor(role("worker"), true).pages.includes("form"), false, "workers record no sales");
+  assert.equal(accessFor(role("worker"), true).loadPricing, false);
   assert.equal(accessFor(role("worker"), true).loadWorkers, "mine");
   assert.equal(accessFor(role("worker"), true).seed, false);
   assert.equal(accessFor(role("secretary"), true).editPricing, false);

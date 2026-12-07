@@ -74,6 +74,50 @@ export function quotaFor(day, settings = []) {
  * reached, and per worker their cars and commission. Archived sales are
  * never passed in (the app keeps them out of every list).
  */
+/*
+ * What a credit was for, as the payslip lists it (and as my_pay_week, 31,
+ * names it): "Premium Wash - Medium" with its package detail, an add-on by
+ * name, or "Flat per car". An add-on counts by its quantity.
+ */
+const KIND_ORDER = { service: 1, addon: 2, sale: 3 };
+
+function lineFor(order, credit) {
+  const trim = (value) => String(value || "").trim();
+
+  if (credit.kind === "service") {
+    const service = (order.services || []).find(
+      (item, i) => (item.id || `service-${i}`) === credit.serviceId
+    );
+    const size = trim(service?.size);
+    return {
+      kind: "service",
+      label: size ? `${trim(service?.category)} - ${size}` : trim(service?.category) || "Service",
+      process: credit.process || "",
+      count: 1,
+    };
+  }
+
+  if (credit.kind === "addon") {
+    const line = (order.addOnLines || []).find(
+      (item, i) => (item.id || `addon-${i}`) === credit.addOnId
+    );
+    return { kind: "addon", label: trim(line?.name) || "Add-on", process: "", count: Number(line?.qty) || 1 };
+  }
+
+  return { kind: "sale", label: "Flat per car", process: "", count: 1 };
+}
+
+// The lines, in the order the payslip shows them: services, add-ons, flat
+// amounts, each by name.
+export function sortLines(lines) {
+  return [...lines].sort(
+    (a, b) =>
+      (KIND_ORDER[a.kind] || 9) - (KIND_ORDER[b.kind] || 9) ||
+      a.label.localeCompare(b.label) ||
+      a.process.localeCompare(b.process)
+  );
+}
+
 export function weekFromOrders(orders, start) {
   const days = new Map(weekDays(start).map((day) => [day, { day, shopCars: 0, workers: new Map() }]));
 
@@ -91,12 +135,14 @@ export function weekFromOrders(orders, start) {
         name: credit.workerName || "",
         cars: 0,
         commission: 0,
+        lines: [],
       };
       if (!seen.has(credit.workerId)) {
         mine.cars += 1;
         seen.add(credit.workerId);
       }
       mine.commission += Number(credit.commission) || 0;
+      mine.lines.push({ ...lineFor(order, credit), commission: Number(credit.commission) || 0 });
       entry.workers.set(credit.workerId, mine);
     }
   }
@@ -109,8 +155,10 @@ export function weekFromOrders(orders, start) {
  *   days      [{ day, shopCars, cars, commission }] for the 7 days
  *   settings  the quota rules
  *   requests  their Vale / Cash Advance forms ({ kind, requestDate, amount, status })
+ *   lines     what they did ({ kind, label, process, count, commission }),
+ *             any number per service: added up by service here
  */
-export function buildPayslip({ start, days, settings, requests = [] }) {
+export function buildPayslip({ start, days, settings, requests = [], lines: done = [] }) {
   const week = payWeek(start);
   const inWeek = requests.filter((item) => item.requestDate >= week.start && item.requestDate <= week.end);
   const approved = inWeek.filter((item) => item.status === "approved");
@@ -139,9 +187,23 @@ export function buildPayslip({ start, days, settings, requests = [] }) {
   const vale = sum(approved.filter((item) => item.kind === "vale"), "amount");
   const cashAdvance = sum(approved.filter((item) => item.kind === "cash_advance"), "amount");
 
+  // The breakdown, as the shop's own sheet lists it (client, 2026-12-07).
+  const byLine = new Map();
+  for (const line of done) {
+    const key = `${line.kind}|${line.label}|${line.process || ""}`;
+    const entry = byLine.get(key) || { kind: line.kind, label: line.label, process: line.process || "", count: 0, commission: 0 };
+    entry.count += Number(line.count) || 0;
+    entry.commission += Number(line.commission) || 0;
+    byLine.set(key, entry);
+  }
+  const breakdown = sortLines([...byLine.values()]).map((line) => ({ ...line, commission: round2(line.commission) }));
+
   return {
     ...week,
     days: lines,
+    breakdown,
+    breakdownCount: breakdown.filter((line) => line.kind !== "sale").reduce((total, line) => total + line.count, 0),
+    breakdownCommission: round2(breakdown.reduce((total, line) => total + line.commission, 0)),
     cars: lines.reduce((total, day) => total + day.cars, 0),
     commission,
     bonus,
@@ -198,6 +260,7 @@ export function payslipsFor({ orders, workers, settings, requests, start }) {
             cars: day.workers.get(id)?.cars || 0,
             commission: day.workers.get(id)?.commission || 0,
           })),
+          lines: week.flatMap((day) => day.workers.get(id)?.lines || []),
         }),
       };
     })
@@ -205,12 +268,13 @@ export function payslipsFor({ orders, workers, settings, requests, start }) {
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-// A worker's own payslip from my_pay_week (supabase/28), already mapped.
+// A worker's own payslip from my_pay_week (supabase/28, 31), already mapped.
 export function payslipFromWeek(week) {
   return buildPayslip({
     start: week.start,
     settings: week.quotaSettings,
     requests: week.requests,
+    lines: week.lines || [],
     days: week.days.map((day) => ({
       day: day.date,
       shopCars: day.shopCars,

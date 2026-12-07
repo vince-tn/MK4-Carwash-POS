@@ -1298,5 +1298,13 @@ export async function fetchMyPayWeek(day) {
     })),
     quotaSettings: (data.quota_settings || []).map(toAppQuota),
     requests: (data.requests || []).map(toAppRequest),
+    // What they did, service by service (supabase/31).
+    lines: (data.lines || []).map((line) => ({
+      kind: line.kind,
+      label: line.label || "",
+      process: line.process || "",
+      count: Number(line.count) || 0,
+      commission: num(line.commission),
+    })),
   };
 }
