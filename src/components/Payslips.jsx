@@ -9,9 +9,11 @@ import { downloadCSV, localDateString, peso } from "../lib/reportUtils";
  *
  * An estimate for each pay week, Monday to Sunday, paid the next Monday:
  * commission on the cars a worker worked on, plus the quota bonus for each
- * day the shop reached its quota and they worked, less approved Vale and Cash Advance
- * dated in the week. Admins and secretaries see everyone's, can print them
- * all and export them; a worker on a login of their own sees only theirs.
+ * day the shop reached its quota and they worked, less what approved Vale and
+ * Cash Advance take off that payday (in full, or one part when paid over
+ * several paydays: lib/terms). Admins and secretaries see everyone's, can
+ * print them all and export them, and can skip a payday for a form on a
+ * short week; a worker on a login of their own sees only theirs.
  */
 
 const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -57,7 +59,8 @@ function WeekPicker({ start, onChange }) {
   );
 }
 
-export function PayslipCard({ name, slip }) {
+// onSkip (admins and secretaries): skip, or take back, one form's payday.
+export function PayslipCard({ name, slip, onSkip = null, skipping = null }) {
   return (
     <article className="payslip">
       <header className="payslip-head">
@@ -122,18 +125,52 @@ export function PayslipCard({ name, slip }) {
         <dd>{peso.format(slip.bonus)}</dd>
         <dt>Gross</dt>
         <dd>{peso.format(slip.gross)}</dd>
-        {slip.approved.map((request) => (
-          <Fragment key={request.id || `${request.kind}-${request.requestDate}-${request.amount}`}>
-            <dt className="payslip-less">
-              Less {KIND_LABEL[request.kind]} {request.requestDate.slice(5)}
-              {request.reason ? ` (${request.reason})` : ""}
-            </dt>
-            <dd className="payslip-less">−{peso.format(request.amount)}</dd>
-          </Fragment>
-        ))}
+        {slip.deductionLines.map((line) => {
+          const { request } = line;
+          const busy = skipping === `${request.id}|${slip.start}`;
+
+          return (
+            <Fragment key={request.id || `${request.kind}-${request.requestDate}-${request.amount}`}>
+              <dt className={line.skipped ? "payslip-less is-skipped" : "payslip-less"}>
+                Less {KIND_LABEL[request.kind]} {request.requestDate.slice(5)}
+                {request.reason ? ` (${request.reason})` : ""}
+                {line.of > 1 && <span className="payslip-term"> • {line.number} of {line.of}</span>}
+                <small className="payslip-balance">
+                  {line.skipped
+                    ? `Skipped this payday • ${peso.format(line.balance)} left`
+                    : line.balance > 0
+                      ? `${peso.format(line.balance)} left after this payday`
+                      : line.of > 1
+                        ? "Paid off with this payday"
+                        : ""}
+                </small>
+                {onSkip && request.id && (
+                  <button
+                    type="button"
+                    className="link-btn no-print payslip-skip"
+                    onClick={() => onSkip(request, slip.start, !line.skipped)}
+                    disabled={busy}
+                  >
+                    {busy ? "Saving..." : line.skipped ? "Take it off this payday" : "Skip this payday"}
+                  </button>
+                )}
+              </dt>
+              <dd className={line.skipped ? "payslip-less is-skipped" : "payslip-less"}>
+                {line.skipped ? "₱0.00" : `−${peso.format(line.amount)}`}
+              </dd>
+            </Fragment>
+          );
+        })}
         <dt className="payslip-net">Estimated pay</dt>
-        <dd className="payslip-net">{peso.format(slip.net)}</dd>
+        <dd className={slip.short ? "payslip-net danger-text" : "payslip-net"}>{peso.format(slip.net)}</dd>
       </dl>
+
+      {slip.short && (
+        <p className="payslip-short danger-text" role="status">
+          Short: this week&apos;s pay does not cover the Vale / Cash Advance due.
+          {onSkip ? " Skip a payday above, or settle it with the worker." : " The office will settle it with you."}
+        </p>
+      )}
 
       {/* Each day's cars and quota bonus: open on the phone when wanted,
           left out of print. */}
@@ -217,6 +254,30 @@ function EveryonesPayslips({ orders, workers, quotaSettings, start }) {
   const [requests, setRequests] = useState(null);
   const [loadError, setLoadError] = useState(null);
   const [openId, setOpenId] = useState(null);
+  const [skipping, setSkipping] = useState(null);
+
+  // Skip a payday (or take it back): that part moves to the end.
+  async function skip(request, weekStart, on) {
+    if (
+      on &&
+      !window.confirm(
+        `Skip ${request.workerName}'s ${KIND_LABEL[request.kind]} on this payday? Nothing comes off this week, and the payments end one payday later.`
+      )
+    ) {
+      return;
+    }
+
+    setSkipping(`${request.id}|${weekStart}`);
+    try {
+      await db.skipPayday(request.id, weekStart, on);
+      setRequests(await db.fetchRequests());
+    } catch (error) {
+      console.error("Could not skip the payday", error);
+      alert(`Could not change the payday: ${error.message}`);
+    } finally {
+      setSkipping(null);
+    }
+  }
 
   useEffect(() => {
     let current = true;
@@ -356,15 +417,16 @@ function EveryonesPayslips({ orders, workers, quotaSettings, start }) {
                       {slip.deductions > 0 ? `−${peso.format(slip.deductions)}` : "—"}
                       {slip.pending.length > 0 && <small> ({slip.pending.length} pending)</small>}
                     </td>
-                    <td>
+                    <td className={slip.short ? "danger-text" : ""}>
                       <strong>{peso.format(slip.net)}</strong>
+                      {slip.short && <small> Short</small>}
                     </td>
                   </tr>
                   {isOpen && (
                     <tr className="report-detail-row">
                       <td colSpan={6}>
                         <div className="report-detail">
-                          <PayslipCard name={slip.name} slip={slip} />
+                          <PayslipCard name={slip.name} slip={slip} onSkip={skip} skipping={skipping} />
                         </div>
                       </td>
                     </tr>
@@ -405,8 +467,8 @@ export default function Payslips({ orders = [], workers = [], quotaSettings = []
           <span className="eyebrow">{own ? "My Payslip" : "Weekly Payslips"}</span>
           <h2>{own ? "Your estimated pay" : "Estimated pay per worker"}</h2>
           <p className="field-hint">
-            Monday to Sunday, paid the next Monday: commission plus the quota bonus, less approved
-            Vale and Cash Advance.
+            Monday to Sunday, paid the next Monday: commission plus the quota bonus, less what approved
+            Vale and Cash Advance take off that payday.
           </p>
         </div>
       </div>

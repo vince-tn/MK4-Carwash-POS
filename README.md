@@ -57,9 +57,20 @@ Client revision of 2026-11-13 (`supabase/25`-`28`):
   the date, amount and a signature
   drawn on the screen (stored in the private `signatures` bucket). An admin
   or secretary approves or rejects it.
+- **Paying back over several paydays** (`supabase/32`, `src/lib/terms.js`).
+  Whoever files a Vale or Cash Advance chooses how many paydays to pay it back
+  over, within the shop's terms, which an admin sets on the Vale / Cash
+  Advance page: up to ₱500 is paid in one payday; above that each payday takes
+  at least 10% of the amount, so at most 10 paydays. Equal parts, the last
+  takes any centavos left; the first payday is the one for the week of the
+  form's date. Whoever approves can change the paydays. On a short week the
+  office can **skip a payday** for a form from the payslip: nothing comes off
+  that week and the part moves to the end. Forms filed before 32 are one
+  payday, as before.
 - **Payslips.** An estimate per pay week, Monday to Sunday, paid the next
-  Monday: commission plus quota bonus, less approved Vale and Cash Advance dated in the
-  week. Admins and secretaries see, print and export everyone's. A worker on a
+  Monday: commission plus quota bonus, less what approved Vale and Cash
+  Advance take off that payday (with the balance left), flagged "Short" when
+  the pay does not cover it. Admins and secretaries see, print and export everyone's. A worker on a
   login of their own sees theirs; the shared worker login does not, since
   everyone uses it. Each payslip lists the services done, as the shop's own
   sheet does: each service and size (and package detail), each add-on by

@@ -1066,6 +1066,8 @@ export default function App() {
                 )}
                 canReview={can.reviewRequests}
                 ownLogin={access?.role === "worker" && access?.shared === false}
+                // The terms for paying back over several paydays (supabase/32).
+                canSetTerms={access?.role === "admin"}
               />
             )}
 
