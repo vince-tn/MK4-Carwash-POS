@@ -2651,11 +2651,81 @@ select.done-by-add {
   font-weight: 900;
 }
 
+/* Vale / Cash Advance paid over several paydays (supabase/32). */
+.payslip-totals .payslip-net.danger-text {
+  color: var(--danger);
+}
+
+.payslip-totals .payslip-less.is-skipped {
+  color: var(--muted);
+}
+
+.payslip-term {
+  font-weight: 800;
+}
+
+.payslip-balance {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.payslip-balance:empty {
+  display: none;
+}
+
+.payslip-skip {
+  display: block;
+  padding: 2px 0 0;
+  font-size: 12px;
+}
+
+.payslip-short {
+  margin: 0;
+  font-weight: 800;
+  text-align: right;
+}
+
+.request-terms {
+  font-weight: 700;
+  color: var(--black);
+}
+
+.request-review select {
+  flex: 0 1 230px;
+  padding: 9px 12px;
+  border-radius: 12px;
+}
+
+/* A field with a hint under it does not stretch the one beside it. */
+.requests-page .form-grid label,
+.terms-settings .form-grid label {
+  align-content: start;
+}
+
+.terms-settings summary {
+  cursor: pointer;
+}
+
+.terms-settings form {
+  display: grid;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.terms-settings form > button {
+  justify-self: start;
+}
+
 .print-only {
   display: none;
 }
 
 @media (max-width: 700px) {
+  .payslip-short {
+    text-align: left;
+  }
+
   .payslip-week {
     text-align: left;
   }

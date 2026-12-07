@@ -1,4 +1,5 @@
 import { creditsOf } from "./credits.js";
+import { deductionFor } from "./terms.js";
 
 /*
  * Weekly payslips and the daily quota bonus (client revision, 2026-11-13;
@@ -8,7 +9,9 @@ import { creditsOf } from "./credits.js";
  *   commission what the worker earned on the cars they worked on (credits)
  *   bonus      for each day the shop reached its car quota and the worker
  *              worked on at least one car, that day's bonus
- *   deductions approved Vale and Cash Advance dated in the week
+ *   deductions what approved Vale and Cash Advance take off this payday: in
+ *              full, or one part when paid over several paydays, unless the
+ *              office skipped this payday for it (lib/terms, supabase/32)
  *
  * Admins and secretaries build it from the sales on screen (payslipsFor); a
  * worker on their own login gets the same figures from my_pay_week (28) and
@@ -189,15 +192,22 @@ export function weekFromOrders(orders, start) {
  * One worker's payslip from their week:
  *   days      [{ day, shopCars, cars, commission }] for the 7 days
  *   settings  the quota rules
- *   requests  their Vale / Cash Advance forms ({ kind, requestDate, amount, status })
+ *   requests  their Vale / Cash Advance forms ({ kind, requestDate, amount,
+ *             status, paydays, skips })
  *   lines     what they did ({ kind, label, process, count, commission }),
  *             any number per service: added up by service here
  */
 export function buildPayslip({ start, days, settings, requests = [], lines: done = [] }) {
   const week = payWeek(start);
   const inWeek = requests.filter((item) => item.requestDate >= week.start && item.requestDate <= week.end);
-  const approved = inWeek.filter((item) => item.status === "approved");
   const pending = inWeek.filter((item) => item.status === "pending");
+  // Every approved form with a payday this week, skipped or not.
+  const deductionLines = requests
+    .map((request) => ({ request, due: deductionFor(request, week.start) }))
+    .filter((line) => line.due)
+    .sort((a, b) => a.request.requestDate.localeCompare(b.request.requestDate))
+    .map(({ request, due }) => ({ ...due, request }));
+  const approved = deductionLines.map((line) => line.request);
 
   const lines = days.map((day) => {
     const quota = quotaFor(day.day, settings);
@@ -219,8 +229,8 @@ export function buildPayslip({ start, days, settings, requests = [], lines: done
   const sum = (list, field) => round2(list.reduce((total, item) => total + (Number(item[field]) || 0), 0));
   const commission = sum(lines, "commission");
   const bonus = sum(lines, "bonus");
-  const vale = sum(approved.filter((item) => item.kind === "vale"), "amount");
-  const cashAdvance = sum(approved.filter((item) => item.kind === "cash_advance"), "amount");
+  const vale = sum(deductionLines.filter((line) => line.request.kind === "vale"), "amount");
+  const cashAdvance = sum(deductionLines.filter((line) => line.request.kind === "cash_advance"), "amount");
 
   // The breakdown, as the shop's own sheet lists it (client, 2026-12-07).
   const byLine = new Map();
@@ -250,6 +260,9 @@ export function buildPayslip({ start, days, settings, requests = [], lines: done
     cashAdvance,
     deductions: round2(vale + cashAdvance),
     net: round2(commission + bonus - vale - cashAdvance),
+    // Pay does not cover what comes off: the office decides (skip a payday).
+    short: round2(commission + bonus - vale - cashAdvance) < 0,
+    deductionLines,
     approved,
     pending,
   };
@@ -257,7 +270,7 @@ export function buildPayslip({ start, days, settings, requests = [], lines: done
 
 /*
  * Every worker's payslip for a week, for admins and secretaries: anyone who
- * is active, worked that week, or has a form dated in it.
+ * is active, worked that week, has a form dated in it, or has a payday due.
  */
 export function payslipsFor({ orders, workers, settings, requests, start }) {
   const week = weekFromOrders(orders, start);
@@ -268,7 +281,8 @@ export function payslipsFor({ orders, workers, settings, requests, start }) {
   );
   for (const day of week) for (const id of day.workers.keys()) ids.add(id);
   for (const request of requests) {
-    if (request.workerId && request.requestDate >= start && request.requestDate <= end) {
+    if (!request.workerId) continue;
+    if ((request.requestDate >= start && request.requestDate <= end) || deductionFor(request, start)) {
       ids.add(request.workerId);
     }
   }
