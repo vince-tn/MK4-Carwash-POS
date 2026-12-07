@@ -138,13 +138,13 @@ test("the breakdown lists what each worker did, like the shop's sheet", async ()
   assert.deepEqual(
     abner.breakdown.map((l) => [l.label, l.process, l.count, l.commission]),
     [
-      ["Full Package - Large", "Interior", 1, 500],
-      ["Premium Wash - Medium", "", 2, 150],
+      ["Full Package L", "Interior", 1, 500],
+      ["Premium Wash M", "", 2, 150],
       ["Machine", "", 2, 100],
     ],
     "services by name (a stray space does not split a line), then add-ons by quantity; only their own detail"
   );
-  assert.equal(abner.breakdownCount, 5);
+  assert.equal(abner.breakdownCount, 3, "services only: add-ons are listed apart");
   assert.equal(abner.commission, 750);
   assert.equal(abner.breakdownCommission, abner.commission, "the breakdown adds up to the commission");
 
@@ -155,5 +155,16 @@ test("the breakdown lists what each worker did, like the shop's sheet", async ()
     days: ["16", "17", "18", "19", "20", "21", "22"].map((d) => ({ date: `2026-11-${d}`, shopCars: 0, cars: 0, commission: 0 })),
     lines: [{ kind: "service", label: "Premium Wash - Medium", process: "", count: 2, commission: 150 }],
   });
-  assert.deepEqual(own.breakdown.map((l) => [l.label, l.count]), [["Premium Wash - Medium", 2]]);
+  assert.deepEqual(own.breakdown.map((l) => [l.label, l.count]), [["Premium Wash M", 2]]);
+});
+
+test("services are named as the shop's sheet writes them", async () => {
+  const { serviceLabel, serviceLabelFromDb } = await import("./payroll.js");
+  assert.equal(serviceLabel("Premium Wash", "Large"), "Premium Wash L");
+  assert.equal(serviceLabel("Premium Wash", "XLarge"), "Premium Wash XL");
+  assert.equal(serviceLabel("Premium Wash", "XS & Small"), "Premium Wash XS & S");
+  assert.equal(serviceLabel("Motor Wash", "Motorwash"), "Motor Wash", "a size that repeats the name is left off");
+  assert.equal(serviceLabel("Ceramic", "Sedan"), "Ceramic Sedan", "an unknown size is kept as typed");
+  assert.equal(serviceLabel("Glass", ""), "Glass");
+  assert.equal(serviceLabelFromDb("Wash and Wax - Large"), "Wash and Wax L");
 });
