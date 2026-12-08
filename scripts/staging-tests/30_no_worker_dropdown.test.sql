@@ -1,5 +1,7 @@
 -- STAGING ONLY. A rollback-only test of supabase/30_no_worker_dropdown.sql:
--- run it with Apply Migration (project: staging) after 30. It records sales
+-- run it with Apply Migration (project: staging) after 30 and BEFORE 31.
+-- From 31 on, worker logins record no sales at all, so its worker-login
+-- cases are refused; 31's own test covers that. It records sales
 -- as the secretary, the shared worker login and a personal worker login,
 -- prints what happened (counts and yes/no only: the log is public), and then
 -- undoes everything. Every line ends in "ok" or "WRONG"; the last line counts

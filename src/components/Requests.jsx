@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import * as db from "../lib/db";
 import { localDateString, peso } from "../lib/reportUtils";
 import { signatureUrl, uploadSignature } from "../lib/signatures";
+import { payWeek } from "../lib/payroll";
+import { DEFAULT_TERMS, maxPaydays, parts, progressOn } from "../lib/terms";
 import SignaturePad from "./SignaturePad";
 
 /*
@@ -16,6 +18,10 @@ import SignaturePad from "./SignaturePad";
  * ones come off that week's payslip (Payslips). A worker on a login of their
  * own sees their own forms; the shared worker login sees none, as everyone
  * uses it.
+ *
+ * Terms (client, 2026-12-07; supabase/32, lib/terms): the form also says how
+ * many paydays to pay it back over, within the shop's terms, which an admin
+ * sets here. Whoever approves can change it.
  */
 
 const FORMS = [
@@ -34,8 +40,139 @@ function blankForm(workers) {
     workerId: workers.length === 1 ? workers[0].id : "",
     requestDate: localDateString(),
     amount: "",
+    paydays: 1,
     reason: "",
   };
+}
+
+const paydayWord = (count) => (count === 1 ? "payday" : "paydays");
+
+// "4 paydays, ₱500.00 each" or "1 payday, in full".
+function termsLabel(amount, paydays) {
+  const split = parts(amount, paydays);
+  if (split.length === 1) return "1 payday, in full";
+
+  const same = split.every((part) => part === split[0]);
+  return `${split.length} paydays, ${peso.format(split[0])} each${same ? "" : ` (last ${peso.format(split[split.length - 1])})`}`;
+}
+
+// The choices for paying an amount back: 1 up to the most the terms allow
+// (and the form's own, if the terms changed since).
+function PaydaysSelect({ amount, value, terms, onChange, disabled, label }) {
+  const most = Math.max(maxPaydays(amount, terms), Number(value) || 1);
+
+  return (
+    <select value={value} onChange={(e) => onChange(Number(e.target.value))} disabled={disabled} aria-label={label}>
+      {Array.from({ length: most }, (_, i) => i + 1).map((count) => (
+        <option key={count} value={count}>
+          {Number(amount) > 0 ? termsLabel(amount, count) : `${count} ${paydayWord(count)}`}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+function termsHint(terms) {
+  const most = maxPaydays(Number.MAX_SAFE_INTEGER, terms);
+  return `${peso.format(terms.fullPayMax)} or less is paid back in one payday. More than that: at least ${
+    terms.minPercent
+  }% of it each payday, so up to ${most} ${paydayWord(most)}. The first payday is the one for the week of the form's date.`;
+}
+
+// Admins only: the shop's terms (supabase/32). Applies to forms filed after.
+function TermsSettings({ terms, onSaved }) {
+  const [draft, setDraft] = useState({ fullPayMax: terms.fullPayMax, minPercent: terms.minPercent });
+  const [state, setState] = useState(null);
+  const most = maxPaydays(Number.MAX_SAFE_INTEGER, { minPercent: Number(draft.minPercent) || 0, fullPayMax: 0 });
+
+  async function save(event) {
+    event.preventDefault();
+    const fullPayMax = Number(draft.fullPayMax);
+    const minPercent = Number(draft.minPercent);
+
+    if (!(fullPayMax >= 0)) return setState({ error: true, text: "Enter the one-payday limit, ₱0 or more." });
+    if (!(minPercent > 0 && minPercent <= 100)) return setState({ error: true, text: "Enter a share between 1 and 100%." });
+
+    setState({ busy: true });
+    try {
+      onSaved(await db.savePayTerms({ fullPayMax, minPercent }));
+      setState({ error: false, text: "Terms saved. They apply to forms filed from now on." });
+    } catch (error) {
+      console.error("Could not save the terms", error);
+      setState({ error: true, text: `Could not save the terms: ${error.message}` });
+    }
+  }
+
+  return (
+    <details className="chart-card terms-settings">
+      <summary>
+        <strong>Terms for paying back</strong>
+        <span className="field-hint">
+          {" "}
+          Up to {peso.format(terms.fullPayMax)} in one payday; otherwise at least {terms.minPercent}% each payday
+        </span>
+      </summary>
+
+      <form onSubmit={save}>
+        <div className="form-grid">
+          <label>
+            Paid in one payday up to (₱)
+            <input
+              type="number"
+              min="0"
+              step="1"
+              inputMode="decimal"
+              value={draft.fullPayMax}
+              onChange={(e) => setDraft((prev) => ({ ...prev, fullPayMax: e.target.value }))}
+              disabled={state?.busy}
+            />
+          </label>
+          <label>
+            Least taken off each payday (% of the amount)
+            <input
+              type="number"
+              min="1"
+              max="100"
+              step="1"
+              inputMode="decimal"
+              value={draft.minPercent}
+              onChange={(e) => setDraft((prev) => ({ ...prev, minPercent: e.target.value }))}
+              disabled={state?.busy}
+            />
+            <span className="field-hint">
+              So at most {most} {paydayWord(most)}. Example: {peso.format(10000)} →{" "}
+              {termsLabel(10000, maxPaydays(10000, { fullPayMax: Number(draft.fullPayMax) || 0, minPercent: Number(draft.minPercent) || 100 }))}
+            </span>
+          </label>
+        </div>
+
+        <p className="field-hint">
+          Forms already filed keep their paydays. Last changed by {terms.updatedBy || "—"}
+          {terms.updatedAt ? `, ${when(terms.updatedAt)}` : ""}.
+        </p>
+
+        {state?.text && (
+          <p className={state.error ? "form-message danger-text" : "form-message success-text"} role="status">
+            {state.text}
+          </p>
+        )}
+
+        <button type="submit" className="secondary-btn no-margin" disabled={state?.busy}>
+          {state?.busy ? "Saving..." : "Save terms"}
+        </button>
+      </form>
+    </details>
+  );
+}
+
+// Where an approved form is: paydays passed and what is left.
+function progressText(request, today) {
+  if (request.status !== "approved") return "";
+  const progress = progressOn(request, today);
+
+  if (progress.done) return "Paid off";
+  if (progress.paid === 0) return `First payday ${payWeek(request.requestDate).payday}`;
+  return `${progress.paid} of ${progress.of} paid, ${peso.format(progress.balance)} left`;
 }
 
 function Signature({ path }) {
@@ -58,22 +195,37 @@ function Signature({ path }) {
   );
 }
 
-function ReviewActions({ request, onReview, busy }) {
+function ReviewActions({ request, onReview, busy, terms }) {
   const [note, setNote] = useState(request.reviewNote);
+  const [paydays, setPaydays] = useState(request.paydays);
+  const label = `${request.workerName}'s ${KIND_LABEL[request.kind]}`;
 
   return (
     <div className="request-review">
+      <PaydaysSelect
+        amount={request.amount}
+        value={paydays}
+        terms={terms}
+        onChange={setPaydays}
+        disabled={busy}
+        label={`Paydays to pay back ${label}`}
+      />
       <input
         type="text"
         placeholder="Note (optional)"
         value={note}
         onChange={(e) => setNote(e.target.value)}
-        aria-label={`Note on ${request.workerName}'s ${KIND_LABEL[request.kind]}`}
+        aria-label={`Note on ${label}`}
         disabled={busy}
       />
       {request.status !== "approved" && (
-        <button type="button" className="secondary-btn no-margin" onClick={() => onReview(request, "approved", note)} disabled={busy}>
+        <button type="button" className="secondary-btn no-margin" onClick={() => onReview(request, "approved", note, paydays)} disabled={busy}>
           Approve
+        </button>
+      )}
+      {request.status === "approved" && paydays !== request.paydays && (
+        <button type="button" className="secondary-btn no-margin" onClick={() => onReview(request, "approved", note, paydays)} disabled={busy}>
+          Save paydays
         </button>
       )}
       {request.status !== "rejected" && (
@@ -90,8 +242,10 @@ function ReviewActions({ request, onReview, busy }) {
   );
 }
 
-export default function Requests({ workers = [], canReview = false, ownLogin = false }) {
+export default function Requests({ workers = [], canReview = false, ownLogin = false, canSetTerms = false }) {
   const [kind, setKind] = useState("vale");
+  const [terms, setTerms] = useState(DEFAULT_TERMS);
+  const [termsReady, setTermsReady] = useState(false);
   const [form, setForm] = useState(() => blankForm(workers));
   const [signature, setSignature] = useState(null);
   const [padKey, setPadKey] = useState(0);
@@ -128,6 +282,26 @@ export default function Requests({ workers = [], canReview = false, ownLogin = f
     load();
   }, [load]);
 
+  useEffect(() => {
+    let current = true;
+
+    db.fetchPayTerms()
+      .then((loaded) => {
+        if (!current) return;
+        setTerms(loaded);
+        setTermsReady(true);
+      })
+      .catch((error) => console.error("Could not load the terms; using the shop's defaults", error));
+
+    return () => {
+      current = false;
+    };
+  }, []);
+
+  // Never more paydays than the amount allows, as the amount changes.
+  const most = maxPaydays(form.amount, terms);
+  const paydays = Math.min(form.paydays, most);
+
   // Another form starts clean: nothing typed or signed for one is filed as
   // the other.
   function chooseForm(next) {
@@ -156,14 +330,17 @@ export default function Requests({ workers = [], canReview = false, ownLogin = f
 
     try {
       const signaturePath = await uploadSignature(signature);
-      const saved = await db.fileRequest({ ...form, kind, signaturePath });
+      const saved = await db.fileRequest({ ...form, paydays, kind, signaturePath });
 
       setForm(blankForm(workers));
       setSignature(null);
       setPadKey((key) => key + 1);
       setMessage({
         error: false,
-        text: `${label} of ${peso.format(Number(form.amount))} for ${saved.worker_name} filed. ${
+        text: `${label} of ${peso.format(Number(form.amount))} for ${saved.worker_name} filed, paid back over ${termsLabel(
+          form.amount,
+          paydays
+        )}. ${
           canReview ? "Approve it below." : "The office will approve or reject it."
         }`,
       });
@@ -176,11 +353,11 @@ export default function Requests({ workers = [], canReview = false, ownLogin = f
     }
   }
 
-  async function review(request, status, note) {
+  async function review(request, status, note, paydays) {
     setReviewing(request.id);
 
     try {
-      await db.reviewRequest(request.id, status, note);
+      await db.reviewRequest(request.id, status, note, paydays);
       await load();
     } catch (error) {
       console.error("Could not update the form", error);
@@ -198,6 +375,8 @@ export default function Requests({ workers = [], canReview = false, ownLogin = f
 
   return (
     <section className="dashboard requests-page">
+      {canSetTerms && termsReady && <TermsSettings terms={terms} onSaved={setTerms} />}
+
       <div className="toggle-group form-tabs" role="tablist" aria-label="Forms">
         {FORMS.map((option) => (
           <button
@@ -262,6 +441,18 @@ export default function Requests({ workers = [], canReview = false, ownLogin = f
               onChange={(e) => update("amount", e.target.value)}
               disabled={busy}
             />
+          </label>
+
+          <label>
+            Pay back over
+            <PaydaysSelect
+              amount={form.amount}
+              value={paydays}
+              terms={terms}
+              onChange={(value) => update("paydays", value)}
+              disabled={busy}
+            />
+            <span className="field-hint">{termsHint(terms)}</span>
           </label>
 
           <label>
@@ -334,6 +525,13 @@ export default function Requests({ workers = [], canReview = false, ownLogin = f
                     {request.reason && ` • ${request.reason}`}
                   </div>
 
+                  <div className="request-meta request-terms">
+                    {termsLabel(request.amount, request.paydays)}
+                    {request.status === "approved" && ` • ${progressText(request, today)}`}
+                    {request.skips.length > 0 &&
+                      ` • ${request.skips.length} ${paydayWord(request.skips.length)} skipped`}
+                  </div>
+
                   <div className="request-meta">
                     {canReview && request.filedBy && `Filed by ${request.filedBy}, ${when(request.filedAt)}`}
                     {request.reviewedBy &&
@@ -344,7 +542,13 @@ export default function Requests({ workers = [], canReview = false, ownLogin = f
                   {canReview && (
                     <>
                       <Signature path={request.signaturePath} />
-                      <ReviewActions request={request} onReview={review} busy={reviewing === request.id} />
+                      <ReviewActions
+                        key={`${request.id}|${request.paydays}|${request.status}`}
+                        request={request}
+                        onReview={review}
+                        busy={reviewing === request.id}
+                        terms={terms}
+                      />
                     </>
                   )}
                 </li>

@@ -2651,11 +2651,83 @@ select.done-by-add {
   font-weight: 900;
 }
 
+/* Vale / Cash Advance paid over several paydays (supabase/32). */
+.payslip-totals .payslip-net.danger-text {
+  color: var(--danger);
+}
+
+.payslip-totals .payslip-less.is-none,
+.payslip-totals .payslip-less.is-skipped {
+  color: var(--muted);
+}
+
+.payslip-term {
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.payslip-balance {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.payslip-balance:empty {
+  display: none;
+}
+
+.payslip-skip {
+  display: block;
+  padding: 2px 0 0;
+  font-size: 12px;
+}
+
+.payslip-short {
+  margin: 0;
+  font-weight: 800;
+  text-align: right;
+}
+
+.request-terms {
+  font-weight: 700;
+  color: var(--black);
+}
+
+.request-review select {
+  flex: 0 1 230px;
+  padding: 9px 12px;
+  border-radius: 12px;
+}
+
+/* A field with a hint under it does not stretch the one beside it. */
+.requests-page .form-grid label,
+.terms-settings .form-grid label {
+  align-content: start;
+}
+
+.terms-settings summary {
+  cursor: pointer;
+}
+
+.terms-settings form {
+  display: grid;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.terms-settings form > button {
+  justify-self: start;
+}
+
 .print-only {
   display: none;
 }
 
 @media (max-width: 700px) {
+  .payslip-short {
+    text-align: left;
+  }
+
   .payslip-week {
     text-align: left;
   }
@@ -2723,4 +2795,91 @@ select.done-by-add {
 select.needs-worker {
   border-color: var(--danger);
   color: var(--danger);
+}
+
+/* The payslip laid out like the shop's own sheet (client, 2026-12-07): the
+   worker and their total, then each service indented with how many. */
+.payslip-sheet {
+  min-width: 0;
+  width: 100%;
+  font-size: 14px;
+  border-collapse: collapse;
+}
+
+.payslip-sheet th,
+.payslip-sheet td {
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+
+.payslip-sheet th:nth-child(2),
+.payslip-sheet td:nth-child(2) {
+  text-align: right;
+  width: 70px;
+}
+
+.payslip-sheet th:nth-child(3),
+.payslip-sheet td:nth-child(3) {
+  text-align: right;
+  width: 120px;
+  color: var(--muted);
+}
+
+.payslip-sheet-total th {
+  font-size: 16px;
+  font-weight: 900;
+  color: var(--black);
+  text-transform: none;
+  letter-spacing: 0;
+  border-bottom: 2px solid var(--black);
+}
+
+.payslip-sheet tbody td:first-child {
+  padding-left: 24px;
+}
+
+.payslip-sheet-group td {
+  padding-left: 12px !important;
+  font-size: 12px;
+  font-weight: 900;
+  color: var(--muted);
+  text-transform: uppercase;
+}
+
+.payslip-day-by-day summary {
+  cursor: pointer;
+  font-weight: 800;
+  color: var(--black);
+  padding: 6px 0;
+}
+
+.payslip-day-by-day[open] summary {
+  margin-bottom: 8px;
+}
+
+/* On a phone the service names get the room; the numbers stay narrow. */
+@media (max-width: 700px) {
+  .payslip {
+    padding: 14px;
+  }
+
+  .payslip-sheet th,
+  .payslip-sheet td {
+    padding: 6px 4px;
+  }
+
+  .payslip-sheet th:nth-child(2),
+  .payslip-sheet td:nth-child(2) {
+    width: 36px;
+  }
+
+  .payslip-sheet th:nth-child(3),
+  .payslip-sheet td:nth-child(3) {
+    width: 88px;
+  }
+
+  .payslip-sheet tbody td:first-child {
+    padding-left: 12px;
+  }
 }

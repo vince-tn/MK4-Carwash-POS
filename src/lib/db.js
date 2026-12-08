@@ -1205,9 +1205,10 @@ export async function removeQuotaSetting(id) {
 /* --------------------------------------------------- Vale and Cash Advance */
 
 /*
- * Vale and Cash Advance forms (supabase/27, 29): filed with a signature, then approved or
- * rejected by an admin or secretary. Approved ones come off that week's
- * payslip.
+ * Vale and Cash Advance forms (supabase/27, 29, 32): filed with a signature
+ * and the number of paydays to pay it back over, then approved or rejected
+ * by an admin or secretary. Approved ones come off the payslips from the
+ * week they are dated (lib/terms).
  */
 function toAppRequest(row) {
   return {
@@ -1217,6 +1218,9 @@ function toAppRequest(row) {
     workerName: row.worker_name || "",
     requestDate: row.request_date,
     amount: num(row.amount),
+    paydays: Math.max(1, Number(row.paydays) || 1),
+    // The Mondays of the pay weeks the office skipped.
+    skips: (row.skips || (row.request_skips || []).map((skip) => skip.week_start) || []).slice().sort(),
     reason: row.reason || "",
     signaturePath: row.signature_path || "",
     status: row.status,
@@ -1233,7 +1237,7 @@ export async function fetchRequests() {
   const rows = await fetchAllPages(async (from, to, withCount) => {
     const { data, error, count } = await supabase
       .from("worker_requests")
-      .select("*", withCount ? { count: "exact" } : undefined)
+      .select("*, request_skips(week_start)", withCount ? { count: "exact" } : undefined)
       .order("request_date", { ascending: false })
       .order("filed_at", { ascending: false })
       .order("id")
@@ -1254,7 +1258,7 @@ export async function fetchMyRequests() {
   return (data || []).map(toAppRequest);
 }
 
-export async function fileRequest({ kind, workerId, requestDate, amount, reason, signaturePath }) {
+export async function fileRequest({ kind, workerId, requestDate, amount, paydays, reason, signaturePath }) {
   const { data, error } = await supabase.rpc("file_request", {
     p_kind: kind,
     p_worker_id: workerId || null,
@@ -1262,20 +1266,63 @@ export async function fileRequest({ kind, workerId, requestDate, amount, reason,
     p_amount: num(amount),
     p_reason: reason?.trim() || null,
     p_signature_path: signaturePath,
+    p_paydays: Math.max(1, Math.round(Number(paydays) || 1)),
   });
 
   if (error) throw error;
   return data;
 }
 
-export async function reviewRequest(id, status, note) {
+// paydays left out keeps the form's own.
+export async function reviewRequest(id, status, note, paydays) {
   const { error } = await supabase.rpc("review_request", {
     p_id: id,
     p_status: status,
     p_note: note?.trim() || null,
+    p_paydays: paydays ? Math.round(Number(paydays)) : null,
   });
 
   if (error) throw error;
+}
+
+// Skips (or brings back) one form's payday for the pay week holding day.
+export async function skipPayday(requestId, day, skip = true) {
+  const { error } = await supabase.rpc("skip_payday", {
+    p_request_id: requestId,
+    p_day: day,
+    p_skip: skip,
+  });
+
+  if (error) throw error;
+}
+
+// The shop's terms for paying back over several paydays (supabase/32).
+function toAppTerms(row) {
+  return {
+    fullPayMax: num(row?.full_pay_max ?? 500),
+    minPercent: num(row?.min_percent ?? 10) || 10,
+    updatedBy: row?.updated_by || "",
+    updatedAt: row?.updated_at || null,
+  };
+}
+
+export async function fetchPayTerms() {
+  const { data, error } = await supabase.from("pay_terms").select("*").eq("id", true).maybeSingle();
+
+  if (error) throw error;
+  return toAppTerms(data);
+}
+
+export async function savePayTerms({ fullPayMax, minPercent }) {
+  const { data, error } = await supabase
+    .from("pay_terms")
+    .update({ full_pay_max: num(fullPayMax), min_percent: num(minPercent) })
+    .eq("id", true)
+    .select("*");
+
+  if (error) throw error;
+  if (!data?.length) throw new Error("Only an admin can change the terms.");
+  return toAppTerms(data[0]);
 }
 
 /* --------------------------------------------------------------- payslips */
@@ -1298,5 +1345,13 @@ export async function fetchMyPayWeek(day) {
     })),
     quotaSettings: (data.quota_settings || []).map(toAppQuota),
     requests: (data.requests || []).map(toAppRequest),
+    // What they did, service by service (supabase/31).
+    lines: (data.lines || []).map((line) => ({
+      kind: line.kind,
+      label: line.label || "",
+      process: line.process || "",
+      count: Number(line.count) || 0,
+      commission: num(line.commission),
+    })),
   };
 }
