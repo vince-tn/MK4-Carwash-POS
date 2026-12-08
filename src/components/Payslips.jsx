@@ -125,6 +125,14 @@ export function PayslipCard({ name, slip, onSkip = null, skipping = null }) {
         <dd>{peso.format(slip.bonus)}</dd>
         <dt>Gross</dt>
         <dd>{peso.format(slip.gross)}</dd>
+        {/* Always there, so every worker sees what came off, even nothing
+            (client, 2026-12-07). */}
+        {slip.deductionLines.length === 0 && (
+          <>
+            <dt className="payslip-less is-none">Less Vale / Cash Advance</dt>
+            <dd className="payslip-less is-none">{peso.format(0)}</dd>
+          </>
+        )}
         {slip.deductionLines.map((line) => {
           const { request } = line;
           const busy = skipping === `${request.id}|${slip.start}`;
