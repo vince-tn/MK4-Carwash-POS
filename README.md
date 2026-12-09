@@ -56,7 +56,9 @@ Client revision of 2026-11-13 (`supabase/25`-`28`):
   first called CM is the Cash Advance, `supabase/29`). A worker files one with
   the date, amount and a signature
   drawn on the screen (stored in the private `signatures` bucket). An admin
-  or secretary approves or rejects it.
+  or secretary approves or rejects it. On the shared secretary login the form
+  also asks for the **Staff on Duty** (an active secretary or admin), shown as
+  "Filed by" on the form (`supabase/33`).
 - **Paying back over several paydays** (`supabase/32`, `src/lib/terms.js`).
   Whoever files a Vale or Cash Advance chooses how many paydays to pay it back
   over, within the shop's terms, which an admin sets on the Vale / Cash

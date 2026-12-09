@@ -242,11 +242,19 @@ function ReviewActions({ request, onReview, busy, terms }) {
   );
 }
 
-export default function Requests({ workers = [], canReview = false, ownLogin = false, canSetTerms = false }) {
+export default function Requests({
+  workers = [],
+  staffOnDuty = [],
+  canReview = false,
+  ownLogin = false,
+  canSetTerms = false,
+}) {
   const [kind, setKind] = useState("vale");
   const [terms, setTerms] = useState(DEFAULT_TERMS);
   const [termsReady, setTermsReady] = useState(false);
   const [form, setForm] = useState(() => blankForm(workers));
+  // Kept between forms: the same person stays on duty for the shift.
+  const [onDutyId, setOnDutyId] = useState(() => (staffOnDuty.length === 1 ? staffOnDuty[0].id : ""));
   const [signature, setSignature] = useState(null);
   const [padKey, setPadKey] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -321,6 +329,7 @@ export default function Requests({ workers = [], canReview = false, ownLogin = f
     event.preventDefault();
     setMessage(null);
 
+    if (staffOnDuty.length && !onDutyId) return setMessage({ error: true, text: "Choose the staff on duty." });
     if (!form.workerId) return setMessage({ error: true, text: "Choose whose form this is." });
     if (!(Number(form.amount) > 0)) return setMessage({ error: true, text: "Enter an amount above zero." });
     if (!form.requestDate) return setMessage({ error: true, text: "Choose the date." });
@@ -330,7 +339,13 @@ export default function Requests({ workers = [], canReview = false, ownLogin = f
 
     try {
       const signaturePath = await uploadSignature(signature);
-      const saved = await db.fileRequest({ ...form, paydays, kind, signaturePath });
+      const saved = await db.fileRequest({
+        ...form,
+        paydays,
+        kind,
+        signaturePath,
+        onDutyId: staffOnDuty.length ? onDutyId : null,
+      });
 
       setForm(blankForm(workers));
       setSignature(null);
@@ -413,6 +428,25 @@ export default function Requests({ workers = [], canReview = false, ownLogin = f
               disabled={busy}
             />
           </label>
+
+          {staffOnDuty.length > 0 && (
+            <label>
+              Staff on Duty
+              <select value={onDutyId} onChange={(e) => setOnDutyId(e.target.value)} disabled={busy}>
+                {staffOnDuty.length !== 1 && (
+                  <option value="" disabled>
+                    Select your name
+                  </option>
+                )}
+                {staffOnDuty.map((staff) => (
+                  <option key={staff.id} value={staff.id}>
+                    {staff.name}
+                  </option>
+                ))}
+              </select>
+              <span className="field-hint">Shown as &quot;Filed by&quot; on the form.</span>
+            </label>
+          )}
 
           <label>
             Name
