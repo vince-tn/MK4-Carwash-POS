@@ -748,6 +748,19 @@ export async function updateWorker(workerId, worker) {
   return toAppWorker(data);
 }
 
+// Moves one employee onto a login (the Logins page). The database still checks
+// the rules: one role per login, and the last admin keeps a login.
+export async function setLoginEmail(workerId, email) {
+  const { data, error } = await supabase
+    .from("workers")
+    .update({ login_email: email.trim().toLowerCase() })
+    .eq("id", workerId)
+    .select("id");
+
+  if (error) throw error;
+  if (!data?.length) throw new Error("That employee no longer exists.");
+}
+
 export async function deleteWorker(workerId) {
   // orders.worker_id is ON DELETE CASCADE (09), so the worker's sales go too.
   //

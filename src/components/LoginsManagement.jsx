@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import ConfirmModal from "./ConfirmModal";
-import { manageLogins } from "../lib/db";
+import { manageLogins, setLoginEmail } from "../lib/db";
 
 /*
  * Admin only: the logins people use to get in, with who uses each one.
@@ -52,6 +52,8 @@ export default function LoginsManagement({
   const [showPassword, setShowPassword] = useState(false);
   const [signOutToo, setSignOutToo] = useState(true);
   const [pendingDelete, setPendingDelete] = useState(null);
+  // The employee picked under each login, by login id.
+  const [movePick, setMovePick] = useState({});
 
   // Bumped to fetch the list again.
   const [listVersion, setListVersion] = useState(0);
@@ -121,6 +123,36 @@ export default function LoginsManagement({
     if (created) {
       setNewLogin(BLANK_LOGIN);
       setShowNewPassword(false);
+    }
+  }
+
+  // Same as changing the employee's Login Email on the Employees page. To
+  // undo, move them onto their old login (e.g. worker@mk4.pos) the same way.
+  async function handleMove(e, login) {
+    e.preventDefault();
+
+    const employee = employees.find((item) => item.id === movePick[login.id]);
+    if (!employee) return;
+
+    setBusy(`move-${login.id}`);
+    setNotice(null);
+
+    try {
+      await setLoginEmail(employee.id, login.email);
+      setNotice({
+        ok: true,
+        text: `${employee.name} logs in with ${login.email} from now on.${
+          employee.loginEmail ? ` They no longer use ${employee.loginEmail}.` : ""
+        }`,
+      });
+      setMovePick((prev) => ({ ...prev, [login.id]: "" }));
+      onEmployeesChanged();
+    } catch (error) {
+      console.error("Could not move the employee onto the login", error);
+      setNotice({ ok: false, text: error.message });
+    } finally {
+      reload();
+      setBusy(null);
     }
   }
 
@@ -372,7 +404,9 @@ export default function LoginsManagement({
             </p>
             <p>
               To give someone a login of their own, add it here and choose
-              them under &quot;Who logs in with it&quot;.
+              them under &quot;Who logs in with it&quot;. For a login that
+              already exists, open it in the list below and choose them
+              there.
             </p>
             <p>
               When someone leaves, set them Inactive on the Employees page. If
@@ -421,6 +455,41 @@ export default function LoginsManagement({
                         .join(", ")}`
                     : "No employee has this as their Login Email, so it opens nothing."}
                 </p>
+
+                <form className="login-move-form" onSubmit={(e) => handleMove(e, login)}>
+                  <label>
+                    Who logs in with it
+                    <select
+                      value={movePick[login.id] || ""}
+                      onChange={(e) =>
+                        setMovePick((prev) => ({ ...prev, [login.id]: e.target.value }))
+                      }
+                      disabled={busy !== null}
+                    >
+                      <option value="">Choose an employee...</option>
+                      {employees
+                        .filter(
+                          (employee) =>
+                            employee.loginEmail.toLowerCase() !== login.email.toLowerCase()
+                        )
+                        .map((employee) => (
+                          <option key={employee.id} value={employee.id}>
+                            {employee.name} ({employee.role}
+                            {employee.status === "Active" ? "" : ", inactive"})
+                            {employee.loginEmail ? `, uses ${employee.loginEmail}` : ""}
+                          </option>
+                        ))}
+                    </select>
+                  </label>
+
+                  <button
+                    type="submit"
+                    className="table-action-btn"
+                    disabled={busy !== null || !movePick[login.id]}
+                  >
+                    {busy === `move-${login.id}` ? "Saving..." : "Use This Login"}
+                  </button>
+                </form>
 
                 {editing ? (
                   <form
