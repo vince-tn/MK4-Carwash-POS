@@ -1271,7 +1271,7 @@ export async function fetchMyRequests() {
   return (data || []).map(toAppRequest);
 }
 
-// onDutyId: the secretary or admin filing it from the shared secretary login
+// onDutyId: the secretary filing it from the shared secretary login
 // (supabase/33). Left out, "Filed by" is the login's name, as before.
 export async function fileRequest({ kind, workerId, requestDate, amount, paydays, reason, signaturePath, onDutyId }) {
   const { data, error } = await supabase.rpc("file_request", {
