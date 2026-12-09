@@ -1065,13 +1065,12 @@ export default function App() {
                   (worker) => worker.status === "Active" && isSalesWorker(worker)
                 )}
                 // The secretaries share one login, so whoever files picks
-                // their name (supabase/33).
+                // their name (supabase/33). Active secretaries only, not
+                // admins (client, 2026-12-09).
                 staffOnDuty={
                   access?.role === "secretary"
                     ? workers.filter(
-                        (worker) =>
-                          worker.status === "Active" &&
-                          (worker.role === "Secretary" || worker.role === "Admin")
+                        (worker) => worker.status === "Active" && worker.role === "Secretary"
                       )
                     : []
                 }
