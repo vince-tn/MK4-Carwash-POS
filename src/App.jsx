@@ -1064,6 +1064,17 @@ export default function App() {
                 workers={(can.reviewRequests ? activeWorkers : workers).filter(
                   (worker) => worker.status === "Active" && isSalesWorker(worker)
                 )}
+                // The secretaries share one login, so whoever files picks
+                // their name (supabase/33).
+                staffOnDuty={
+                  access?.role === "secretary"
+                    ? workers.filter(
+                        (worker) =>
+                          worker.status === "Active" &&
+                          (worker.role === "Secretary" || worker.role === "Admin")
+                      )
+                    : []
+                }
                 canReview={can.reviewRequests}
                 ownLogin={access?.role === "worker" && access?.shared === false}
                 // The terms for paying back over several paydays (supabase/32).
