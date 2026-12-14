@@ -2906,3 +2906,42 @@ select.needs-worker {
     padding-left: 12px;
   }
 }
+
+/* --- Vale / Cash Advance report (ValeReport.jsx) --- */
+
+.vale-report .week-picker {
+  margin: 8px 0 12px;
+}
+
+.vale-report td {
+  vertical-align: top;
+}
+
+.vale-report-role {
+  color: var(--muted, #6b7280);
+  font-size: 0.85em;
+  font-weight: 600;
+}
+
+.vale-report-forms {
+  margin: 4px 0 0;
+  padding-left: 16px;
+  color: var(--muted, #6b7280);
+  font-size: 0.82em;
+}
+
+.vale-report tfoot th {
+  text-align: left;
+  border-top: 2px solid var(--line, #e5e7eb);
+}
+
+.vale-report > .secondary-btn {
+  margin-top: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.vale-report td:first-child {
+  min-width: 260px;
+}
