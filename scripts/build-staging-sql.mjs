@@ -4,7 +4,7 @@
 //
 //   staging-1.sql  the live schema snapshot, the rows the app expects, 10-14
 //   staging-2.sql  15-22
-//   staging-3.sql  the default price list, 23-34, two test workers, a summary
+//   staging-3.sql  the default price list, 23-35, two test workers, a summary
 //
 // Three, not one: 14 creates a constraint that 15 drops, and Postgres refuses
 // to do both in one transaction ("could not open relation with OID ...").
@@ -109,6 +109,7 @@ select 'service_percent', 0
       "32_vale_ca_terms.sql",
       "33_staff_on_duty_requests.sql",
       "34_secretary_vale_ca.sql",
+      "35_pay_week_plain_dates.sql",
     ].map(read),
     `-- ===== staging marker =====
 -- The weekly refresh (.github/workflows/staging-refresh.yml) empties and

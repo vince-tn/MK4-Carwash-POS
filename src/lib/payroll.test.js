@@ -168,3 +168,54 @@ test("services are named as the shop's sheet writes them", async () => {
   assert.equal(serviceLabel("Glass", ""), "Glass");
   assert.equal(serviceLabelFromDb("Wash and Wax - Large"), "Wash and Wax L");
 });
+
+// Regression (2026-12-14): my_pay_week sent each day with a time attached
+// ("2026-12-05T00:00:00+00:00"), so a worker's own payslip took weekends as
+// weekdays: quota 60 instead of 80, and a bonus on a 60-79 car weekend.
+const shopRules = [{ effectiveFrom: "2000-01-01", weekdayQuota: 60, weekendQuota: 80, weekdayBonus: 150, weekendBonus: 150 }];
+
+test("a day with a time attached is still its own day: weekends stay weekends", () => {
+  for (const stamp of ["2026-12-05T00:00:00+00:00", "2026-12-06T00:00:00", "2026-12-06T00:00:00+08:00"]) {
+    const quota = quotaFor(stamp, shopRules);
+    assert.equal(quota.weekend, true, stamp);
+    assert.equal(quota.quota, 80, stamp);
+  }
+  assert.equal(quotaFor("2026-12-04T00:00:00+00:00", shopRules).quota, 60, "a Friday");
+});
+
+test("the worker's own payslip matches the admin's when the database adds a time", () => {
+  // Mon 2026-11-30 to Sun 2026-12-06. Saturday: 70 shop cars, under the
+  // weekend quota of 80, so no bonus. Monday: 65, over the weekday 60.
+  const shop = [65, 10, 10, 10, 10, 70, 10];
+  const plainDays = shop.map((shopCars, i) => ({
+    day: `2026-12-0${i}`.replace("2026-12-00", "2026-11-30"),
+    shopCars,
+    cars: 3,
+    commission: 100,
+  }));
+  const admin = buildPayslip({ start: "2026-11-30", days: plainDays, settings: shopRules });
+
+  const own = payslipFromWeek({
+    start: "2026-11-30",
+    quotaSettings: shopRules,
+    requests: [],
+    lines: [],
+    days: plainDays.map((day) => ({
+      date: `${day.day}T00:00:00+00:00`,
+      shopCars: day.shopCars,
+      cars: day.cars,
+      commission: day.commission,
+    })),
+  });
+
+  assert.deepEqual(
+    own.days.map((line) => [line.day, line.quota, line.bonus]),
+    admin.days.map((line) => [line.day, line.quota, line.bonus])
+  );
+  assert.equal(own.days[5].day, "2026-12-05", "the day itself, no time");
+  assert.equal(own.days[5].quota, 80, "Saturday");
+  assert.equal(own.days[5].bonus, 0, "70 cars is under the weekend quota");
+  assert.equal(own.days[0].bonus, 150, "Monday: 65 is over the weekday quota");
+  assert.equal(own.bonus, admin.bonus);
+  assert.equal(own.net, admin.net);
+});
