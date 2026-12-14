@@ -1,4 +1,4 @@
-import { Component, lazy, Suspense, useEffect, useRef, useState } from "react";
+import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   BarChart3,
   ClipboardList,
@@ -23,7 +23,7 @@ import AuthPage from "./components/AuthPage";
 import ConfirmModal from "./components/ConfirmModal";
 import { buildDefaultPricing } from "./data/pricing";
 import * as db from "./lib/db";
-import { accessFor, isSalesWorker, ROLE_LABELS } from "./lib/access";
+import { accessFor, isSalesWorker, isStarterAccount, ROLE_LABELS } from "./lib/access";
 import { laterPaid } from "./lib/totals";
 import { workedOn } from "./lib/credits";
 
@@ -315,6 +315,15 @@ export default function App() {
   // list, or for a worker login every active worker (db.fetchActiveWorkers).
   const activeWorkers = (can.loadWorkers === "mine" ? helpers : workers).filter(
     (worker) => worker.status === "Active" && isSalesWorker(worker)
+  );
+
+  // For the Vale / Cash Advance report and payslips: each employee's role,
+  // and who has no payslip (admins, secretaries; supabase/34).
+  const roles = useMemo(() => new Map(workers.map((worker) => [worker.id, worker.role])), [workers]);
+  const roleOf = useCallback((id) => roles.get(id) || "", [roles]);
+  const offPayslips = useMemo(
+    () => new Set(workers.filter((worker) => !isSalesWorker(worker)).map((worker) => worker.id)),
+    [workers]
   );
 
   useEffect(() => {
@@ -1061,19 +1070,35 @@ export default function App() {
               <Requests
                 // Who a form can be for: a worker login's own workers, or
                 // every active worker for an admin or secretary.
-                workers={(can.reviewRequests ? activeWorkers : workers).filter(
-                  (worker) => worker.status === "Active" && isSalesWorker(worker)
-                )}
+                // Secretaries too, on the office's logins (supabase/34).
+                workers={
+                  can.reviewRequests
+                    ? workers.filter(
+                        (worker) =>
+                          worker.status === "Active" &&
+                          !isStarterAccount(worker) &&
+                          (isSalesWorker(worker) || worker.role === "Secretary")
+                      )
+                    : workers.filter(
+                        (worker) => worker.status === "Active" && isSalesWorker(worker)
+                      )
+                }
+                roleOf={roleOf}
                 // The secretaries share one login, so whoever files picks
                 // their name (supabase/33). Active secretaries only, not
                 // admins (client, 2026-12-09).
                 staffOnDuty={
                   access?.role === "secretary"
                     ? workers.filter(
-                        (worker) => worker.status === "Active" && worker.role === "Secretary"
+                        (worker) =>
+                          worker.status === "Active" &&
+                          worker.role === "Secretary" &&
+                          !isStarterAccount(worker)
                       )
                     : []
                 }
+                // The Report tab: admins only (client, 2026-12-14).
+                canSeeReport={access?.role === "admin"}
                 canReview={can.reviewRequests}
                 ownLogin={access?.role === "worker" && access?.shared === false}
                 // The terms for paying back over several paydays (supabase/32).
@@ -1087,6 +1112,7 @@ export default function App() {
                 workers={workers.filter(isSalesWorker)}
                 quotaSettings={quotaSettings}
                 own={access?.role === "worker"}
+                offPayslips={offPayslips}
               />
             )}
 

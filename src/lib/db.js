@@ -1351,10 +1351,11 @@ export async function fetchMyPayWeek(day) {
 
   return {
     worker: data.worker,
-    start: data.start,
-    end: data.end,
+    start: String(data.start).slice(0, 10),
+    end: String(data.end).slice(0, 10),
     days: (data.days || []).map((d) => ({
-      date: d.date,
+      // A plain day: before supabase/35 it came with a time attached.
+      date: String(d.date).slice(0, 10),
       shopCars: Number(d.shop_cars) || 0,
       cars: Number(d.cars) || 0,
       commission: num(d.commission),

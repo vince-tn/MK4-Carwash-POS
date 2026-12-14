@@ -5,6 +5,7 @@ import { signatureUrl, uploadSignature } from "../lib/signatures";
 import { payWeek } from "../lib/payroll";
 import { DEFAULT_TERMS, maxPaydays, parts, progressOn } from "../lib/terms";
 import SignaturePad from "./SignaturePad";
+import ValeReport from "./ValeReport";
 
 /*
  * The Vale form and the Cash Advance form (client revision, 2026-11-13;
@@ -242,14 +243,22 @@ function ReviewActions({ request, onReview, busy, terms }) {
   );
 }
 
+const NO_ROLE = () => "";
+
+// workers: whose a form can be (the office: active workers and secretaries).
+// roleOf: an employee's role by id, for the Report tab.
 export default function Requests({
   workers = [],
+  roleOf = NO_ROLE,
   staffOnDuty = [],
   canReview = false,
+  canSeeReport = false,
   ownLogin = false,
   canSetTerms = false,
 }) {
   const [kind, setKind] = useState("vale");
+  // "form" (the Vale or Cash Advance tab) or "report" (admins only).
+  const [view, setView] = useState("form");
   const [terms, setTerms] = useState(DEFAULT_TERMS);
   const [termsReady, setTermsReady] = useState(false);
   const [form, setForm] = useState(() => blankForm(workers));
@@ -313,6 +322,7 @@ export default function Requests({
   // Another form starts clean: nothing typed or signed for one is filed as
   // the other.
   function chooseForm(next) {
+    setView("form");
     if (next === kind) return;
     setKind(next);
     setForm(blankForm(workers));
@@ -398,15 +408,31 @@ export default function Requests({
             key={option.kind}
             type="button"
             role="tab"
-            aria-selected={kind === option.kind}
-            className={kind === option.kind ? "active" : ""}
+            aria-selected={view === "form" && kind === option.kind}
+            className={view === "form" && kind === option.kind ? "active" : ""}
             onClick={() => chooseForm(option.kind)}
           >
             {option.label} Form
             {canReview && pendingOf(option.kind).length ? ` (${pendingOf(option.kind).length})` : ""}
           </button>
         ))}
+        {canSeeReport && (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={view === "report"}
+            className={view === "report" ? "active" : ""}
+            onClick={() => setView("report")}
+          >
+            Report
+          </button>
+        )}
       </div>
+
+      {canSeeReport && view === "report" && <ValeReport requests={requests} roleOf={roleOf} listState={listState} />}
+
+      {view === "form" && (
+      <>
 
       <form className="form-card" onSubmit={submit} aria-label={`${label} form`}>
         <div className="section-heading">
@@ -453,12 +479,13 @@ export default function Requests({
             <select value={form.workerId} onChange={(e) => update("workerId", e.target.value)} disabled={busy}>
               {workers.length !== 1 && (
                 <option value="" disabled>
-                  {canReview ? "Select the worker" : "Select your name"}
+                  {canReview ? "Select the name" : "Select your name"}
                 </option>
               )}
               {workers.map((worker) => (
                 <option key={worker.id} value={worker.id}>
                   {worker.name}
+                  {worker.role === "Secretary" ? " (Secretary)" : ""}
                 </option>
               ))}
             </select>
@@ -590,6 +617,8 @@ export default function Requests({
             </ul>
           )}
         </div>
+      )}
+      </>
       )}
     </section>
   );
