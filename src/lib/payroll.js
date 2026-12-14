@@ -22,8 +22,16 @@ import { deductionFor } from "./terms.js";
 
 const round2 = (value) => Math.round(value * 100) / 100;
 
+// A YYYY-MM-DD day. Anything after the date is dropped: the database can
+// send a day as "2026-12-06T00:00:00+00:00", and read whole that is no date
+// at all, so a Saturday stopped counting as a weekend (worker's own payslip,
+// fixed 2026-12-14).
+export function dayOnly(day) {
+  return String(day ?? "").slice(0, 10);
+}
+
 function toDate(day) {
-  return new Date(`${day}T00:00:00Z`);
+  return new Date(`${dayOnly(day)}T00:00:00Z`);
 }
 
 export function addDays(day, count) {
@@ -57,7 +65,8 @@ export const DEFAULT_QUOTA = {
 };
 
 // The quota rule in force on a day: the latest effective on or before it.
-export function quotaFor(day, settings = []) {
+export function quotaFor(when, settings = []) {
+  const day = dayOnly(when);
   const rule =
     [...settings]
       .filter((item) => item.effectiveFrom <= day)
@@ -329,7 +338,7 @@ export function payslipFromWeek(week) {
       line.kind === "service" ? { ...line, label: serviceLabelFromDb(line.label) } : line
     ),
     days: week.days.map((day) => ({
-      day: day.date,
+      day: dayOnly(day.date),
       shopCars: day.shopCars,
       cars: day.cars,
       commission: day.commission,
