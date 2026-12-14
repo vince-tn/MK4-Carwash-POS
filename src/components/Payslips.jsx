@@ -1,8 +1,9 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { Download, Printer } from "lucide-react";
 import * as db from "../lib/db";
-import { addDays, payWeek, payslipFromWeek, payslipsFor } from "../lib/payroll";
-import { downloadCSV, localDateString, peso } from "../lib/reportUtils";
+import { payWeek, payslipFromWeek, payslipsFor } from "../lib/payroll";
+import { downloadCSV, localDateString, longDate, peso } from "../lib/reportUtils";
+import WeekPicker from "./WeekPicker";
 
 /*
  * Weekly payslips (client revision, 2026-11-13; lib/payroll, supabase/28).
@@ -18,46 +19,6 @@ import { downloadCSV, localDateString, peso } from "../lib/reportUtils";
 
 const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const KIND_LABEL = { vale: "Vale", cash_advance: "Cash Advance" };
-
-function longDate(day) {
-  return new Date(`${day}T00:00:00`).toLocaleDateString("en-PH", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
-}
-
-function WeekPicker({ start, onChange }) {
-  const { end, payday } = payWeek(start);
-  const thisWeek = payWeek(localDateString()).start;
-
-  return (
-    <div className="week-picker no-print">
-      <button type="button" className="ghost-btn" onClick={() => onChange(addDays(start, -7))}>
-        ← Previous
-      </button>
-      <label>
-        <span className="field-hint">Pay week holding</span>
-        <input
-          type="date"
-          value={start}
-          onChange={(e) => e.target.value && onChange(payWeek(e.target.value).start)}
-        />
-      </label>
-      <button
-        type="button"
-        className="ghost-btn"
-        onClick={() => onChange(addDays(start, 7))}
-        disabled={start >= thisWeek}
-      >
-        Next →
-      </button>
-      <span className="week-picker-label">
-        {longDate(start)} – {longDate(end)} • paid {longDate(payday)}
-      </span>
-    </div>
-  );
-}
 
 // onSkip (admins and secretaries): skip, or take back, one form's payday.
 export function PayslipCard({ name, slip, onSkip = null, skipping = null }) {
@@ -258,7 +219,7 @@ function OwnPayslip({ start }) {
   return <PayslipCard name={state.week.worker?.name || "Your payslip"} slip={payslipFromWeek(state.week)} />;
 }
 
-function EveryonesPayslips({ orders, workers, quotaSettings, start }) {
+function EveryonesPayslips({ orders, workers, quotaSettings, start, offPayslips }) {
   const [requests, setRequests] = useState(null);
   const [loadError, setLoadError] = useState(null);
   const [openId, setOpenId] = useState(null);
@@ -305,9 +266,17 @@ function EveryonesPayslips({ orders, workers, quotaSettings, start }) {
   const slips = useMemo(
     () =>
       requests
-        ? payslipsFor({ orders, workers, settings: quotaSettings, requests, start })
+        ? payslipsFor({
+            orders,
+            workers,
+            settings: quotaSettings,
+            // Secretaries' forms come off their salary by hand: they have no
+            // payslip (the Report tab on the Vale / Cash Advance page).
+            requests: requests.filter((request) => !offPayslips.has(request.workerId)),
+            start,
+          })
         : [],
-    [orders, workers, quotaSettings, requests, start]
+    [orders, workers, quotaSettings, requests, start, offPayslips]
   );
 
   const totals = slips.reduce(
@@ -465,7 +434,11 @@ function EveryonesPayslips({ orders, workers, quotaSettings, start }) {
   );
 }
 
-export default function Payslips({ orders = [], workers = [], quotaSettings = [], own = false }) {
+const NOBODY = new Set();
+
+// offPayslips: the ids of employees with no payslip (admins, secretaries),
+// whose Vale / Cash Advance are not taken off here.
+export default function Payslips({ orders = [], workers = [], quotaSettings = [], own = false, offPayslips = NOBODY }) {
   const [start, setStart] = useState(() => payWeek(localDateString()).start);
 
   return (
@@ -487,7 +460,13 @@ export default function Payslips({ orders = [], workers = [], quotaSettings = []
         {own ? (
           <OwnPayslip start={start} />
         ) : (
-          <EveryonesPayslips orders={orders} workers={workers} quotaSettings={quotaSettings} start={start} />
+          <EveryonesPayslips
+            orders={orders}
+            workers={workers}
+            quotaSettings={quotaSettings}
+            start={start}
+            offPayslips={offPayslips}
+          />
         )}
       </div>
     </section>

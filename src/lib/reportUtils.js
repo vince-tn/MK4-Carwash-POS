@@ -65,3 +65,12 @@ export function downloadCSV(filename, headers, rows) {
 
   URL.revokeObjectURL(url);
 }
+
+// "Nov 30, 2026" for a YYYY-MM-DD day.
+export function longDate(day) {
+  return new Date(`${day}T00:00:00`).toLocaleDateString("en-PH", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+}
