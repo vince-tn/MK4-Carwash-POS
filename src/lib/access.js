@@ -136,3 +136,17 @@ export function accessFor(access, isLoggedIn) {
 export function isSalesWorker(employee) {
   return !["Admin", "Secretary"].includes(employee?.role);
 }
+
+// The starter employees migration 14 made for the shared logins ("MK4
+// Admin", "MK4 Secretary", "MK4 Worker"), not real people. They stay in the
+// database, since a shared login only opens while an active employee is on
+// it, but are not offered as whose Vale / Cash Advance it is or as the Staff
+// on Duty (client, 2026-12-14).
+const STARTER_NAMES = ["mk4 admin", "mk4 secretary", "mk4 worker"];
+
+export function isStarterAccount(employee) {
+  return (
+    STARTER_NAMES.includes(String(employee?.name || "").trim().toLowerCase()) ||
+    String(employee?.notes || "").startsWith("Starter login")
+  );
+}

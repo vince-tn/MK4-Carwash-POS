@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { accessFor, isSalesWorker } from "./access.js";
+import { accessFor, isSalesWorker, isStarterAccount } from "./access.js";
 
 const legacy = { installed: false, role: null };
 const role = (name) => ({ installed: true, role: name });
@@ -49,4 +49,16 @@ test("admins and secretaries are left out of worker lists", () => {
   assert.equal(isSalesWorker({ role: "Washer" }), true);
   assert.equal(isSalesWorker({ role: "Admin" }), false);
   assert.equal(isSalesWorker({ role: "Secretary" }), false);
+});
+
+test("starter accounts: the MK4 placeholders, not real staff", () => {
+  assert.equal(isStarterAccount({ name: "MK4 Secretary", role: "Secretary" }), true);
+  assert.equal(isStarterAccount({ name: " mk4 worker ", role: "Worker" }), true);
+  assert.equal(
+    isStarterAccount({ name: "Front Desk", notes: "Starter login. Rename, re-point or remove once real staff are set up." }),
+    true,
+    "renamed but still the starter"
+  );
+  assert.equal(isStarterAccount({ name: "Mae", role: "Secretary", notes: "" }), false);
+  assert.equal(isStarterAccount({ name: "MK4 Secretary Mae", role: "Secretary" }), false);
 });

@@ -6,8 +6,8 @@ import { reportTotals, valeReport } from "../lib/valeReport";
 import WeekPicker from "./WeekPicker";
 
 /*
- * The Report tab of the Vale / Cash Advance page (admins and secretaries;
- * client, 2026-12-14; lib/valeReport). One line per person for a pay week:
+ * The Report tab of the Vale / Cash Advance page (admins only; client,
+ * 2026-12-14; lib/valeReport). One line per person for a pay week:
  * what comes off their pay on its payday, what they have paid so far and
  * what is left. Secretaries have no payslip, so their part is taken off
  * their salary by hand from this; workers' is on their payslips too.

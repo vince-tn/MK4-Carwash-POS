@@ -23,7 +23,7 @@ import AuthPage from "./components/AuthPage";
 import ConfirmModal from "./components/ConfirmModal";
 import { buildDefaultPricing } from "./data/pricing";
 import * as db from "./lib/db";
-import { accessFor, isSalesWorker, ROLE_LABELS } from "./lib/access";
+import { accessFor, isSalesWorker, isStarterAccount, ROLE_LABELS } from "./lib/access";
 import { laterPaid } from "./lib/totals";
 import { workedOn } from "./lib/credits";
 
@@ -1076,6 +1076,7 @@ export default function App() {
                     ? workers.filter(
                         (worker) =>
                           worker.status === "Active" &&
+                          !isStarterAccount(worker) &&
                           (isSalesWorker(worker) || worker.role === "Secretary")
                       )
                     : workers.filter(
@@ -1089,10 +1090,15 @@ export default function App() {
                 staffOnDuty={
                   access?.role === "secretary"
                     ? workers.filter(
-                        (worker) => worker.status === "Active" && worker.role === "Secretary"
+                        (worker) =>
+                          worker.status === "Active" &&
+                          worker.role === "Secretary" &&
+                          !isStarterAccount(worker)
                       )
                     : []
                 }
+                // The Report tab: admins only (client, 2026-12-14).
+                canSeeReport={access?.role === "admin"}
                 canReview={can.reviewRequests}
                 ownLogin={access?.role === "worker" && access?.shared === false}
                 // The terms for paying back over several paydays (supabase/32).

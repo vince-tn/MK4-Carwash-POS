@@ -57,11 +57,12 @@ Client revision of 2026-11-13 (`supabase/25`-`28`):
   the date, amount and a signature
   drawn on the screen (stored in the private `signatures` bucket). An admin
   or secretary approves or rejects it. On the shared secretary login the form
-  also asks for the **Staff on Duty** (the active secretaries), shown as
+  also asks for the **Staff on Duty** (the active secretaries, not the "MK4
+  Secretary" starter), shown as
   "Filed by" on the form (`supabase/33`). The office can also file one for
   a **secretary** (`supabase/34`); any admin or secretary approves it, as for
   workers.
-- **Vale / Cash Advance report** (Report tab on that page, office only;
+- **Vale / Cash Advance report** (Report tab on that page, admins only;
   `src/lib/valeReport.js`). One line per person for a pay week: what comes off
   on its payday, paid so far, what is left and what is waiting for approval,
   with Everyone / Secretaries / Workers and a CSV. Secretaries have no
