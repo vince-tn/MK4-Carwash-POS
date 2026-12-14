@@ -252,11 +252,12 @@ export default function Requests({
   roleOf = NO_ROLE,
   staffOnDuty = [],
   canReview = false,
+  canSeeReport = false,
   ownLogin = false,
   canSetTerms = false,
 }) {
   const [kind, setKind] = useState("vale");
-  // "form" (the Vale or Cash Advance tab) or "report" (the office only).
+  // "form" (the Vale or Cash Advance tab) or "report" (admins only).
   const [view, setView] = useState("form");
   const [terms, setTerms] = useState(DEFAULT_TERMS);
   const [termsReady, setTermsReady] = useState(false);
@@ -415,7 +416,7 @@ export default function Requests({
             {canReview && pendingOf(option.kind).length ? ` (${pendingOf(option.kind).length})` : ""}
           </button>
         ))}
-        {canReview && (
+        {canSeeReport && (
           <button
             type="button"
             role="tab"
@@ -428,7 +429,7 @@ export default function Requests({
         )}
       </div>
 
-      {view === "report" && <ValeReport requests={requests} roleOf={roleOf} listState={listState} />}
+      {canSeeReport && view === "report" && <ValeReport requests={requests} roleOf={roleOf} listState={listState} />}
 
       {view === "form" && (
       <>
