@@ -545,8 +545,9 @@ export default function SalesRecords({
   commissionSettings,
   onArchiveOrder,
   onRestoreOrder,
-  // Secretaries see one day, week or month at a time, never All.
-  canSeeAllTime = true,
+  // Admins get All / Per Day / Per Week / Per Month. Secretaries see one day
+  // at a time: no tabs, only the day with Previous / Next.
+  allPeriods = true,
 }) {
   const [search, setSearch] = useState("");
   const [sortBy, setSortBy] = useState("newest");
@@ -575,10 +576,7 @@ export default function SalesRecords({
   // The Day / Week / Month tabs: a kind and any day inside the period. While
   // one is chosen it takes the place of Date From / Date To.
   const today = localDateString();
-  const firstPeriod = canSeeAllTime ? "all" : "day";
-  const periods = canSeeAllTime
-    ? PERIODS
-    : PERIODS.filter((option) => option.value !== "all");
+  const firstPeriod = allPeriods ? "all" : "day";
   const [period, setPeriod] = useState({ kind: firstPeriod, day: today });
   const range =
     period.kind === "all"
@@ -1392,20 +1390,22 @@ export default function SalesRecords({
       </div>
 
       <div className="records-period">
-        <div className="toggle-group" role="tablist" aria-label="Sales period">
-          {periods.map((option) => (
-            <button
-              key={option.value}
-              type="button"
-              role="tab"
-              aria-selected={period.kind === option.value}
-              className={period.kind === option.value ? "active" : ""}
-              onClick={() => setPeriod({ kind: option.value, day: today })}
-            >
-              {option.label}
-            </button>
-          ))}
-        </div>
+        {allPeriods && (
+          <div className="toggle-group" role="tablist" aria-label="Sales period">
+            {PERIODS.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                role="tab"
+                aria-selected={period.kind === option.value}
+                className={period.kind === option.value ? "active" : ""}
+                onClick={() => setPeriod({ kind: option.value, day: today })}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+        )}
 
         {period.kind !== "all" && (
           <div className="records-period-step">
