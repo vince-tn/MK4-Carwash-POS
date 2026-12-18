@@ -545,6 +545,8 @@ export default function SalesRecords({
   commissionSettings,
   onArchiveOrder,
   onRestoreOrder,
+  // Secretaries see one day, week or month at a time, never All.
+  canSeeAllTime = true,
 }) {
   const [search, setSearch] = useState("");
   const [sortBy, setSortBy] = useState("newest");
@@ -573,7 +575,11 @@ export default function SalesRecords({
   // The Day / Week / Month tabs: a kind and any day inside the period. While
   // one is chosen it takes the place of Date From / Date To.
   const today = localDateString();
-  const [period, setPeriod] = useState({ kind: "all", day: today });
+  const firstPeriod = canSeeAllTime ? "all" : "day";
+  const periods = canSeeAllTime
+    ? PERIODS
+    : PERIODS.filter((option) => option.value !== "all");
+  const [period, setPeriod] = useState({ kind: firstPeriod, day: today });
   const range =
     period.kind === "all"
       ? { from: filters.dateFrom, to: filters.dateTo }
@@ -614,7 +620,7 @@ export default function SalesRecords({
 
   function clearFilters() {
     setSearch("");
-    setPeriod({ kind: "all", day: today });
+    setPeriod({ kind: firstPeriod, day: today });
     setSortBy("newest");
     setFilters({
       dateFrom: "",
@@ -1387,7 +1393,7 @@ export default function SalesRecords({
 
       <div className="records-period">
         <div className="toggle-group" role="tablist" aria-label="Sales period">
-          {PERIODS.map((option) => (
+          {periods.map((option) => (
             <button
               key={option.value}
               type="button"

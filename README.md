@@ -94,7 +94,9 @@ Client revision of 2026-11-13 (`supabase/25`-`28`):
   Per Month, with Previous / Next and a date to jump to. A period narrows the
   list, the totals and the CSV, and takes the place of Date From / Date To
   while it is on; the other filters still apply. Sales count on the day of the
-  sale, later payments included.
+  sale, later payments included. Secretaries have no All tab (so no Date
+  From / Date To either) and start on Per Day; only the page hides it, the
+  secretary login can still read every sale.
 
 ### Logins page: one-time setup
 
