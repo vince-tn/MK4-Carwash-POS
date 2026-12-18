@@ -12,6 +12,7 @@ import { laterPaid, laterPayments, summarise } from "../lib/totals";
 import { isSalesWorker } from "../lib/access";
 import LaterPayments from "./LaterPayments";
 import AddToSale from "./AddToSale";
+import SalesSummary from "./SalesSummary";
 import { workedOn, workerNames, workerParts } from "../lib/credits";
 import {
   PERIODS,
@@ -578,10 +579,20 @@ export default function SalesRecords({
   const today = localDateString();
   const firstPeriod = allPeriods ? "all" : "day";
   const [period, setPeriod] = useState({ kind: firstPeriod, day: today });
+  // The list of sales, or the Summary (the shop's daily sheet).
+  const [view, setView] = useState("list");
   const range =
     period.kind === "all"
       ? { from: filters.dateFrom, to: filters.dateTo }
       : periodRange(period.kind, period.day);
+
+  // The Summary has no Date From / Date To: All there is all time.
+  const summaryFrom = period.kind === "all" ? "" : range.from;
+  const summaryTo = period.kind === "all" ? "" : range.to;
+  const summaryRange = useMemo(
+    () => ({ from: summaryFrom, to: summaryTo }),
+    [summaryFrom, summaryTo]
+  );
 
   function toggleWorker(workerId) {
     setFilters((prev) => {
@@ -1247,36 +1258,60 @@ export default function SalesRecords({
       <div className="dashboard-header">
         <div>
           <span className="eyebrow">Sales Records</span>
-          <h2>Searchable Order History</h2>
+          <h2>{view === "summary" ? "Sales Summary" : "Searchable Order History"}</h2>
         </div>
 
-        <div className="action-row">
-          <button className="secondary-btn no-margin" onClick={exportCSV}>
-            Export Filtered CSV
-          </button>
-
-        </div>
+        {view === "list" && (
+          <div className="action-row">
+            <button className="secondary-btn no-margin" onClick={exportCSV}>
+              Export Filtered CSV
+            </button>
+          </div>
+        )}
       </div>
 
-      <div className="records-views">
-        <div className="toggle-group">
+      <div className="records-views no-print">
+        <div className="toggle-group" role="tablist" aria-label="Sales Records view">
           <button
             type="button"
-            className={showArchived ? "" : "active"}
-            onClick={() => setShowArchived(false)}
+            role="tab"
+            aria-selected={view === "list"}
+            className={view === "list" ? "active" : ""}
+            onClick={() => setView("list")}
           >
-            Active
+            Sales List
           </button>
           <button
             type="button"
-            className={showArchived ? "active" : ""}
-            onClick={() => setShowArchived(true)}
+            role="tab"
+            aria-selected={view === "summary"}
+            className={view === "summary" ? "active" : ""}
+            onClick={() => setView("summary")}
           >
-            Archived{archivedOrders.length ? ` (${archivedOrders.length})` : ""}
+            Summary
           </button>
         </div>
 
-        {showArchived && (
+        {view === "list" && (
+          <div className="toggle-group">
+            <button
+              type="button"
+              className={showArchived ? "" : "active"}
+              onClick={() => setShowArchived(false)}
+            >
+              Active
+            </button>
+            <button
+              type="button"
+              className={showArchived ? "active" : ""}
+              onClick={() => setShowArchived(true)}
+            >
+              Archived{archivedOrders.length ? ` (${archivedOrders.length})` : ""}
+            </button>
+          </div>
+        )}
+
+        {view === "list" && showArchived && (
           <p className="records-views-note">
             Archived sales are out of every report and total. Putting one back
             returns it to the records exactly as it was.
@@ -1284,114 +1319,117 @@ export default function SalesRecords({
         )}
       </div>
 
-      <div className="filter-card">
-        <div className="filter-top">
-          <label>
-            Search
-            <input
-              type="search"
-              placeholder="Search order ID, plate, worker, service, ref no..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-          </label>
+      {view === "list" && (
+        <div className="filter-card">
+          <div className="filter-top">
+            <label>
+              Search
+              <input
+                type="search"
+                placeholder="Search order ID, plate, worker, service, ref no..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </label>
 
-          <label>
-            Sort By
-            <select value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
-              <option value="newest">Newest first</option>
-              <option value="oldest">Oldest first</option>
-              <option value="highest_total">Highest total</option>
-              <option value="lowest_total">Lowest total</option>
-              <option value="plate_az">Plate A-Z</option>
-              <option value="worker_az">Worker A-Z</option>
-            </select>
-          </label>
+            <label>
+              Sort By
+              <select value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
+                <option value="newest">Newest first</option>
+                <option value="oldest">Oldest first</option>
+                <option value="highest_total">Highest total</option>
+                <option value="lowest_total">Lowest total</option>
+                <option value="plate_az">Plate A-Z</option>
+                <option value="worker_az">Worker A-Z</option>
+              </select>
+            </label>
 
-          {period.kind === "all" && (
-            <>
-              <label>
-                Date From
-                <input
-                  type="date"
-                  value={filters.dateFrom}
-                  onChange={(e) => updateFilter("dateFrom", e.target.value)}
-                />
-              </label>
-
-              <label>
-                Date To
-                <input
-                  type="date"
-                  value={filters.dateTo}
-                  onChange={(e) => updateFilter("dateTo", e.target.value)}
-                />
-              </label>
-            </>
-          )}
-
-          <label>
-            Balance
-            <select
-              value={filters.balanceStatus}
-              onChange={(e) => updateFilter("balanceStatus", e.target.value)}
-            >
-              <option value="all">All</option>
-              <option value="paid">Paid / No Balance</option>
-              <option value="unpaid">With Balance</option>
-            </select>
-          </label>
-        </div>
-
-        <div className="filter-groups">
-          <div>
-            <strong>Worker Filter</strong>
-            <div className="filter-checks">
-              {workers.filter(isSalesWorker).map((worker) => (
-                <label className="check-label compact-check" key={worker.id}>
+            {period.kind === "all" && (
+              <>
+                <label>
+                  Date From
                   <input
-                    type="checkbox"
-                    checked={filters.workerIds.includes(worker.id)}
-                    onChange={() => toggleWorker(worker.id)}
+                    type="date"
+                    value={filters.dateFrom}
+                    onChange={(e) => updateFilter("dateFrom", e.target.value)}
                   />
-                  {worker.name}
                 </label>
-              ))}
+
+                <label>
+                  Date To
+                  <input
+                    type="date"
+                    value={filters.dateTo}
+                    onChange={(e) => updateFilter("dateTo", e.target.value)}
+                  />
+                </label>
+              </>
+            )}
+
+            <label>
+              Balance
+              <select
+                value={filters.balanceStatus}
+                onChange={(e) => updateFilter("balanceStatus", e.target.value)}
+              >
+                <option value="all">All</option>
+                <option value="paid">Paid / No Balance</option>
+                <option value="unpaid">With Balance</option>
+              </select>
+            </label>
+          </div>
+
+          <div className="filter-groups">
+            <div>
+              <strong>Worker Filter</strong>
+              <div className="filter-checks">
+                {workers.filter(isSalesWorker).map((worker) => (
+                  <label className="check-label compact-check" key={worker.id}>
+                    <input
+                      type="checkbox"
+                      checked={filters.workerIds.includes(worker.id)}
+                      onChange={() => toggleWorker(worker.id)}
+                    />
+                    {worker.name}
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <strong>Payment Filter</strong>
+              <div className="filter-checks">
+                {["cash", "gcash", "credit", "bank", "discount"].map((method) => (
+                  <label className="check-label compact-check" key={method}>
+                    <input
+                      type="checkbox"
+                      checked={filters.paymentMethods.includes(method)}
+                      onChange={() => togglePaymentMethod(method)}
+                    />
+                    {method.toUpperCase()}
+                  </label>
+                ))}
+              </div>
             </div>
           </div>
 
-          <div>
-            <strong>Payment Filter</strong>
-            <div className="filter-checks">
-              {["cash", "gcash", "credit", "bank", "discount"].map((method) => (
-                <label className="check-label compact-check" key={method}>
-                  <input
-                    type="checkbox"
-                    checked={filters.paymentMethods.includes(method)}
-                    onChange={() => togglePaymentMethod(method)}
-                  />
-                  {method.toUpperCase()}
-                </label>
-              ))}
-            </div>
+          <div className="filter-footer">
+            <span>
+              Showing <strong>{filteredAndSortedOrders.length}</strong> of{" "}
+              <strong>{sourceOrders.length}</strong> records
+            </span>
+
+            <button className="ghost-btn" onClick={clearFilters}>
+              Clear Filters
+            </button>
           </div>
         </div>
 
-        <div className="filter-footer">
-          <span>
-            Showing <strong>{filteredAndSortedOrders.length}</strong> of{" "}
-            <strong>{sourceOrders.length}</strong> records
-          </span>
-
-          <button className="ghost-btn" onClick={clearFilters}>
-            Clear Filters
-          </button>
-        </div>
-      </div>
+      )}
 
       <div className="records-period">
         {allPeriods && (
-          <div className="toggle-group" role="tablist" aria-label="Sales period">
+          <div className="toggle-group no-print" role="tablist" aria-label="Sales period">
             {PERIODS.map((option) => (
               <button
                 key={option.value}
@@ -1411,7 +1449,7 @@ export default function SalesRecords({
           <div className="records-period-step">
             <button
               type="button"
-              className="ghost-btn"
+              className="ghost-btn no-print"
               onClick={() =>
                 setPeriod((prev) => ({
                   ...prev,
@@ -1422,6 +1460,7 @@ export default function SalesRecords({
               ← Previous
             </button>
             <input
+              className="no-print"
               type="date"
               aria-label={period.kind === "day" ? "Day" : `Any day in the ${period.kind}`}
               value={period.day}
@@ -1437,7 +1476,7 @@ export default function SalesRecords({
             />
             <button
               type="button"
-              className="ghost-btn"
+              className="ghost-btn no-print"
               disabled={isCurrentOrLater(period.kind, period.day, today)}
               onClick={() =>
                 setPeriod((prev) => ({
@@ -1455,78 +1494,92 @@ export default function SalesRecords({
         )}
       </div>
 
-      <div className="records-summary">
-        <div className="records-summary-main">
-          <span>Total Sales</span>
-          <strong>{peso.format(summary.sales)}</strong>
-          <small>
-            {summary.cars} {summary.cars === 1 ? "car" : "cars"}
-            {summaryNote}
-          </small>
+      {view === "summary" && (
+        <SalesSummary
+          orders={orders}
+          range={summaryRange}
+          label={periodLabel(period.kind, period.day)}
+          pricingData={pricingData}
+          addOns={addOns}
+        />
+      )}
+
+      {view === "list" && (
+        <>
+        <div className="records-summary">
+          <div className="records-summary-main">
+            <span>Total Sales</span>
+            <strong>{peso.format(summary.sales)}</strong>
+            <small>
+              {summary.cars} {summary.cars === 1 ? "car" : "cars"}
+              {summaryNote}
+            </small>
+          </div>
+
+          <div className="records-summary-grid">
+            <div>
+              <span>Cash</span>
+              <strong>{peso.format(summary.cash)}</strong>
+            </div>
+            <div>
+              <span>GCash</span>
+              <strong>{peso.format(summary.gcash)}</strong>
+            </div>
+            <div>
+              <span>Credit</span>
+              <strong>{peso.format(summary.credit)}</strong>
+            </div>
+            <div>
+              <span>Bank</span>
+              <strong>{peso.format(summary.bank)}</strong>
+            </div>
+            <div>
+              <span>Discounts</span>
+              <strong>{peso.format(summary.discount)}</strong>
+            </div>
+            <div>
+              <span>Commission</span>
+              <strong>{peso.format(summary.commission)}</strong>
+            </div>
+            <div className={summary.balance > 0 ? "is-owed" : ""}>
+              <span>Unpaid</span>
+              <strong>{peso.format(summary.balance)}</strong>
+            </div>
+          </div>
         </div>
 
-        <div className="records-summary-grid">
-          <div>
-            <span>Cash</span>
-            <strong>{peso.format(summary.cash)}</strong>
-          </div>
-          <div>
-            <span>GCash</span>
-            <strong>{peso.format(summary.gcash)}</strong>
-          </div>
-          <div>
-            <span>Credit</span>
-            <strong>{peso.format(summary.credit)}</strong>
-          </div>
-          <div>
-            <span>Bank</span>
-            <strong>{peso.format(summary.bank)}</strong>
-          </div>
-          <div>
-            <span>Discounts</span>
-            <strong>{peso.format(summary.discount)}</strong>
-          </div>
-          <div>
-            <span>Commission</span>
-            <strong>{peso.format(summary.commission)}</strong>
-          </div>
-          <div className={summary.balance > 0 ? "is-owed" : ""}>
-            <span>Unpaid</span>
-            <strong>{peso.format(summary.balance)}</strong>
-          </div>
+        <div className="table-wrap records-table">
+          <table>
+            <thead>
+              <tr>
+                <th>Order ID</th>
+                <th>Date</th>
+                <th>Plate</th>
+                <th>Worker</th>
+                <th>Services</th>
+                <th>Payment</th>
+                <th>Ref No.</th>
+                <th>Total</th>
+                <th>Paid</th>
+                <th>Balance</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+
+            <tbody>
+              {tableRows}
+            </tbody>
+          </table>
         </div>
-      </div>
 
-      <div className="table-wrap records-table">
-        <table>
-          <thead>
-            <tr>
-              <th>Order ID</th>
-              <th>Date</th>
-              <th>Plate</th>
-              <th>Worker</th>
-              <th>Services</th>
-              <th>Payment</th>
-              <th>Ref No.</th>
-              <th>Total</th>
-              <th>Paid</th>
-              <th>Balance</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-
-          <tbody>
-            {tableRows}
-          </tbody>
-        </table>
-      </div>
-
-      {hasMore && (
-        <div className="records-more" ref={moreRef}>
-          <button type="button" className="ghost-btn" onClick={showMore}>
-            Show more records
-          </button>
-        </div>
+        {hasMore && (
+          <div className="records-more" ref={moreRef}>
+            <button type="button" className="ghost-btn" onClick={showMore}>
+              Show more records
+            </button>
+          </div>
+        )}
+        </>
       )}
 
       {editingOrder && (
