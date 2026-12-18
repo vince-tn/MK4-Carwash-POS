@@ -13,6 +13,14 @@ import { isSalesWorker } from "../lib/access";
 import LaterPayments from "./LaterPayments";
 import AddToSale from "./AddToSale";
 import { workedOn, workerNames, workerParts } from "../lib/credits";
+import {
+  PERIODS,
+  isCurrentOrLater,
+  periodLabel,
+  periodRange,
+  stepPeriod,
+} from "../lib/periods";
+import { localDateString } from "../lib/reportUtils";
 
 const METHOD_LABEL = { cash: "Cash", gcash: "GCash", credit: "Credit", bank: "Bank" };
 
@@ -562,6 +570,15 @@ export default function SalesRecords({
     balanceStatus: "all",
   });
 
+  // The Day / Week / Month tabs: a kind and any day inside the period. While
+  // one is chosen it takes the place of Date From / Date To.
+  const today = localDateString();
+  const [period, setPeriod] = useState({ kind: "all", day: today });
+  const range =
+    period.kind === "all"
+      ? { from: filters.dateFrom, to: filters.dateTo }
+      : periodRange(period.kind, period.day);
+
   function toggleWorker(workerId) {
     setFilters((prev) => {
       const exists = prev.workerIds.includes(workerId);
@@ -597,6 +614,7 @@ export default function SalesRecords({
 
   function clearFilters() {
     setSearch("");
+    setPeriod({ kind: "all", day: today });
     setSortBy("newest");
     setFilters({
       dateFrom: "",
@@ -649,10 +667,9 @@ export default function SalesRecords({
         .get(order)
         .some((field) => field !== undefined && field.includes(query));
 
-      const matchesDateFrom =
-        !filters.dateFrom || order.date >= filters.dateFrom;
+      const matchesDateFrom = !range.from || order.date >= range.from;
 
-      const matchesDateTo = !filters.dateTo || order.date <= filters.dateTo;
+      const matchesDateTo = !range.to || order.date <= range.to;
 
       // Every sale the worker did anything on, not only the ones recorded
       // under them.
@@ -684,7 +701,15 @@ export default function SalesRecords({
     });
 
     return sortOrders(filtered, sortBy);
-  }, [sourceOrders, searchFields, deferredSearch, filters, sortBy]);
+  }, [
+    sourceOrders,
+    searchFields,
+    deferredSearch,
+    filters,
+    range.from,
+    range.to,
+    sortBy,
+  ]);
 
   // Totals for the rows the filters are showing, not just the ones drawn:
   // the list renders a page at a time, so visibleOrders would undercount.
@@ -695,9 +720,22 @@ export default function SalesRecords({
 
   const isFiltered = filteredAndSortedOrders.length !== sourceOrders.length;
 
+  // Whether anything but the period tab narrows the list.
+  const otherFilters =
+    deferredSearch !== "" ||
+    filters.workerIds.length > 0 ||
+    filters.paymentMethods.length > 0 ||
+    filters.balanceStatus !== "all";
+
+  let summaryNote = " all time";
+  if (showArchived) summaryNote = " archived";
+  else if (period.kind !== "all" && !otherFilters)
+    summaryNote = period.kind === "day" ? " on this day" : ` this ${period.kind}`;
+  else if (isFiltered) summaryNote = " in this view";
+
   // How many rows are drawn, for this search, sort and filter. A new one
   // starts again from the top.
-  const listKey = `${showArchived ? "archived" : "active"}|${deferredSearch}|${sortBy}|${JSON.stringify(filters)}`;
+  const listKey = `${showArchived ? "archived" : "active"}|${deferredSearch}|${sortBy}|${JSON.stringify(filters)}|${range.from}|${range.to}`;
   const [shown, setShown] = useState({ key: listKey, count: ROWS_STEP });
   const shownCount = shown.key === listKey ? shown.count : ROWS_STEP;
   const visibleOrders = useMemo(
@@ -1266,23 +1304,27 @@ export default function SalesRecords({
             </select>
           </label>
 
-          <label>
-            Date From
-            <input
-              type="date"
-              value={filters.dateFrom}
-              onChange={(e) => updateFilter("dateFrom", e.target.value)}
-            />
-          </label>
+          {period.kind === "all" && (
+            <>
+              <label>
+                Date From
+                <input
+                  type="date"
+                  value={filters.dateFrom}
+                  onChange={(e) => updateFilter("dateFrom", e.target.value)}
+                />
+              </label>
 
-          <label>
-            Date To
-            <input
-              type="date"
-              value={filters.dateTo}
-              onChange={(e) => updateFilter("dateTo", e.target.value)}
-            />
-          </label>
+              <label>
+                Date To
+                <input
+                  type="date"
+                  value={filters.dateTo}
+                  onChange={(e) => updateFilter("dateTo", e.target.value)}
+                />
+              </label>
+            </>
+          )}
 
           <label>
             Balance
@@ -1343,17 +1385,77 @@ export default function SalesRecords({
         </div>
       </div>
 
+      <div className="records-period">
+        <div className="toggle-group" role="tablist" aria-label="Sales period">
+          {PERIODS.map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              role="tab"
+              aria-selected={period.kind === option.value}
+              className={period.kind === option.value ? "active" : ""}
+              onClick={() => setPeriod({ kind: option.value, day: today })}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+
+        {period.kind !== "all" && (
+          <div className="records-period-step">
+            <button
+              type="button"
+              className="ghost-btn"
+              onClick={() =>
+                setPeriod((prev) => ({
+                  ...prev,
+                  day: stepPeriod(prev.kind, prev.day, -1),
+                }))
+              }
+            >
+              ← Previous
+            </button>
+            <input
+              type="date"
+              aria-label={period.kind === "day" ? "Day" : `Any day in the ${period.kind}`}
+              value={period.day}
+              max={today}
+              onChange={(e) => {
+                // A day typed past today (max only limits the calendar)
+                // would leave Next off and many Previous clicks to get back.
+                const day = e.target.value;
+                if (day) {
+                  setPeriod((prev) => ({ ...prev, day: day > today ? today : day }));
+                }
+              }}
+            />
+            <button
+              type="button"
+              className="ghost-btn"
+              disabled={isCurrentOrLater(period.kind, period.day, today)}
+              onClick={() =>
+                setPeriod((prev) => ({
+                  ...prev,
+                  day: stepPeriod(prev.kind, prev.day, 1),
+                }))
+              }
+            >
+              Next →
+            </button>
+            <strong className="records-period-label">
+              {periodLabel(period.kind, period.day)}
+            </strong>
+          </div>
+        )}
+      </div>
+
       <div className="records-summary">
         <div className="records-summary-main">
           <span>Total Sales</span>
           <strong>{peso.format(summary.sales)}</strong>
           <small>
             {summary.cars} {summary.cars === 1 ? "car" : "cars"}
-            {showArchived
-              ? " archived"
-              : isFiltered
-                ? " in this view"
-                : " all time"}
+            {summaryNote}
           </small>
         </div>
 
