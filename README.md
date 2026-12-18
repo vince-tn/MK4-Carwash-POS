@@ -98,6 +98,15 @@ Client revision of 2026-11-13 (`supabase/25`-`28`):
   starting today, with Previous / Next (so no Date From / Date To either);
   only the page hides the rest, the secretary login can still read every
   sale.
+- **Sales Summary** (Summary tab in Sales Records; `src/lib/salesSummary.js`,
+  `SalesSummary.jsx`). The shop's daily sheet for the same period: Total
+  Cars, then cars per service and per add-on (most availed first, every one
+  on the Services page listed, 0 included), and Total Sales, Cash, GCash,
+  Bank (BDO), Credit, Charge and Payments, with a CSV and Print. Cash /
+  GCash / Bank / Credit are what was paid at the sale and Charge what was
+  left owing; a charge paid later stays on the sale's day and shows under
+  Payments on the day the money came in (Manila day), so Payments is not in
+  Total Sales. Total Sales is the same figure as Sales Records.
 
 ### Logins page: one-time setup
 
