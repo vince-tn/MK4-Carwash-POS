@@ -2979,3 +2979,139 @@ select.needs-worker {
 .vale-report td:first-child {
   min-width: 260px;
 }
+
+/* --- Summary tab in Sales Records: the shop's daily sheet (2026-12-18) --- */
+
+.sales-summary {
+  display: grid;
+  gap: 14px;
+}
+
+.sales-summary-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sales-summary-title {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.sales-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+
+.sales-summary-card {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 8px 16px;
+}
+
+.sales-summary-card table {
+  width: 100%;
+  min-width: 0;
+  border-collapse: collapse;
+}
+
+.sales-summary-card th,
+.sales-summary-card td {
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.92rem;
+}
+
+.sales-summary-card tr:last-child th,
+.sales-summary-card tr:last-child td {
+  border-bottom: 0;
+}
+
+.sales-summary-card th {
+  text-align: left;
+  font-weight: 700;
+  /* Names as on the shop's sheet, not as table headings elsewhere. */
+  text-transform: none;
+  letter-spacing: normal;
+  color: var(--black);
+  background: none;
+}
+
+.sales-summary-card td {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.sales-summary-card th small {
+  display: block;
+  font-weight: 500;
+  font-size: 0.75rem;
+  color: #6b7280;
+}
+
+.sales-summary-card .is-zero th,
+.sales-summary-card .is-zero td {
+  color: #9ca3af;
+  font-weight: 500;
+}
+
+.sales-summary-total th,
+.sales-summary-total td {
+  font-size: 1.05rem;
+  font-weight: 900;
+}
+
+.sales-summary-total td {
+  color: #b91c1c;
+}
+
+.sales-summary-grand th,
+.sales-summary-grand td {
+  font-size: 1.05rem;
+  font-weight: 900;
+}
+
+.sales-summary-section th,
+.sales-summary-section td {
+  padding-top: 14px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #6b7280;
+}
+
+.sales-summary-owed td {
+  color: #b91c1c;
+}
+
+/* On a phone the totals come first, before the long list of services. */
+@media (max-width: 700px) {
+  .sales-summary-money {
+    order: -1;
+  }
+}
+
+.sales-summary-note {
+  margin: 0;
+  font-size: 0.8rem;
+  color: #6b7280;
+  max-width: 900px;
+}
+
+@media print {
+  .records-page .dashboard-header .action-row,
+  .sales-summary-note {
+    display: none !important;
+  }
+
+  .sales-summary-card {
+    border: 1px solid #999;
+    break-inside: avoid;
+  }
+}
