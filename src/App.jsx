@@ -1041,6 +1041,7 @@ export default function App() {
                 commissionSettings={commissionSettings}
                 onArchiveOrder={archiveOrder}
                 onRestoreOrder={restoreOrder}
+                canSeeAllTime={access?.role === "admin"}
               />
             )}
 
