@@ -89,6 +89,12 @@ Client revision of 2026-11-13 (`supabase/25`-`28`):
   CSV" exports that list for every worker. It is not a payroll record:
   nothing is stored, it is worked out from the sales, the quota rules and the
   forms.
+- **Sales Records by day, week or month** (`src/lib/periods.js`). Tabs above
+  the totals: All, Per Day, Per Week (Monday to Sunday, as the pay week) and
+  Per Month, with Previous / Next and a date to jump to. A period narrows the
+  list, the totals and the CSV, and takes the place of Date From / Date To
+  while it is on; the other filters still apply. Sales count on the day of the
+  sale, later payments included.
 
 ### Logins page: one-time setup
 

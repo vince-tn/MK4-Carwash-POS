@@ -2086,6 +2086,40 @@ td {
   flex: 1 1 260px;
 }
 
+/* --- Day / Week / Month tabs above the Sales Records totals (2026-12-17) --- */
+
+.records-period {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 10px;
+}
+
+.records-period-step {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.records-period-step input {
+  width: auto;
+  padding: 8px 10px;
+}
+
+.records-period-label {
+  font-weight: 900;
+  color: var(--black);
+}
+
+@media (max-width: 700px) {
+  .records-period .toggle-group {
+    display: flex;
+    width: 100%;
+  }
+}
+
 /* Archiving can be undone, so it is not dressed as a destruction. */
 .confirm-reversible {
   margin: 0 0 18px;
